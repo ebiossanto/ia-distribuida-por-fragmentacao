@@ -3,6 +3,10 @@ services:
     build: .
     environment:
       NCAP_DB_PATH: /data/governance.db
+      # Bind explícito: dentro do container a porta precisa ser alcançável,
+      # e a exposição só acontece porque o operador escreveu o opt-in aqui.
+      NCAP_OPERATIONAL_HOST: "0.0.0.0"
+      NCAP_OPERATIONAL_EXPOSE: "yes"
       NCAP_MAX_ACTIVE_SNAPSHOTS: "128"
       NCAP_MAX_ITEMS_PER_SNAPSHOT: "10000"
       NCAP_MAX_TOTAL_ITEMS: "100000"

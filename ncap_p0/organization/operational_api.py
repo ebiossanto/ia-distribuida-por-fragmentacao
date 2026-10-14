@@ -4,9 +4,17 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import logging
 import re
+import threading
 
 from .snapshot_limits import SnapshotStorageLimits
+
+# Log de auditoria da API operacional. Nenhuma requisição é atendida em silêncio:
+# todo acesso (inclusive os 404) passa por aqui e pode ser encaminhado para o
+# coletor de logs do operador.
+audit_log = logging.getLogger("ncap.operational")
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
 
 _METRIC_NAME = re.compile(r"[^a-zA-Z0-9_:]")
 
@@ -145,12 +153,16 @@ def prometheus_snapshot_metrics(store, limits: SnapshotStorageLimits,
 
 def make_operational_handler(store, limits: SnapshotStorageLimits,
                              thresholds: HealthThresholds | None = None,
-                             namespace: str = "ncap"):
+                             namespace: str = "ncap",
+                             store_lock: threading.Lock | None = None):
+    lock = store_lock or threading.Lock()
+
     class OperationalHandler(BaseHTTPRequestHandler):
-        server_version = "NCAPOperational/1.1"
+        server_version = "NCAPOperational/1.2"
 
         def log_message(self, format, *args):
-            return
+            # Auditoria: registra método, rota, origem e código de resposta.
+            audit_log.info("%s - %s", self.address_string(), format % args)
 
         def _send(self, status: int, content_type: str, body: bytes) -> None:
             self.send_response(status)
@@ -167,7 +179,12 @@ def make_operational_handler(store, limits: SnapshotStorageLimits,
         def do_GET(self):
             path = self.path.split("?", 1)[0]
             if path == "/metrics":
-                body = prometheus_snapshot_metrics(store, limits, namespace, thresholds).encode("utf-8")
+                # O SQLite é compartilhado entre as threads do servidor: todo
+                # acesso ao store é serializado por um trinco exclusivo.
+                with lock:
+                    body = prometheus_snapshot_metrics(
+                        store, limits, namespace, thresholds
+                    ).encode("utf-8")
                 self._send(200, "text/plain; version=0.0.4; charset=utf-8", body)
                 return
             if path in ("/live", "/livez"):
@@ -175,13 +192,15 @@ def make_operational_handler(store, limits: SnapshotStorageLimits,
                            json.dumps(liveness(), sort_keys=True).encode("utf-8"))
                 return
             if path in ("/ready", "/readyz"):
-                state = readiness(store, limits, thresholds)
+                with lock:
+                    state = readiness(store, limits, thresholds)
                 self._send(200 if state["ready"] else 503,
                            "application/json; charset=utf-8",
                            json.dumps(state, sort_keys=True).encode("utf-8"))
                 return
             if path == "/health":
-                health = snapshot_health(store, limits, thresholds)
+                with lock:
+                    health = snapshot_health(store, limits, thresholds)
                 self._send(503 if health["status"] == "CRITICAL" else 200,
                            "application/json; charset=utf-8",
                            json.dumps(health, sort_keys=True).encode("utf-8"))
@@ -192,10 +211,27 @@ def make_operational_handler(store, limits: SnapshotStorageLimits,
     return OperationalHandler
 
 
+def require_loopback_opt_in(host: str, *, explicitly_allowed: bool = False) -> None:
+    """Bloqueia exposição fora do loopback sem opt-in explícito do operador.
+
+    Servir métricas e saúde em todas as interfaces divulga limites, utilização
+    e contadores operacionais a qualquer um que alcance a porta. Só acontece
+    quando o operador pede, e nunca por default.
+    """
+    if explicitly_allowed or host in _LOOPBACK_HOSTS:
+        return
+    raise ValueError(
+        f"refusing to bind operational API to {host!r}: non-loopback exposure "
+        "requires explicitly_allowed=True (or NCAP_OPERATIONAL_EXPOSE=yes)"
+    )
+
+
 def serve_operational_api(store, limits: SnapshotStorageLimits,
                           host: str = "127.0.0.1", port: int = 9108,
                           thresholds: HealthThresholds | None = None,
-                          namespace: str = "ncap") -> ThreadingHTTPServer:
+                          namespace: str = "ncap",
+                          *, explicitly_allowed: bool = False) -> ThreadingHTTPServer:
+    require_loopback_opt_in(host, explicitly_allowed=explicitly_allowed)
     server = ThreadingHTTPServer(
         (host, port), make_operational_handler(store, limits, thresholds, namespace)
     )

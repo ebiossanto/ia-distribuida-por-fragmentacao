@@ -21,6 +21,8 @@ spec:
           ports: [{name: operational, containerPort: 9108}]
           env:
             - {name: NCAP_DB_PATH, value: /data/governance.db}
+            - {name: NCAP_OPERATIONAL_HOST, value: "0.0.0.0"}
+            - {name: NCAP_OPERATIONAL_EXPOSE, value: "yes"}
           livenessProbe:
             httpGet: {path: /live, port: operational}
             periodSeconds: 10
