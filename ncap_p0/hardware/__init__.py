@@ -3,9 +3,11 @@
 from .arduino_interface import ArduinoInterface
 from .integration import ArduinoCellIntegration
 from .sensor_adapter import SensorAdapter
+from .phone_bridge import PhoneBridge
 
 __all__ = [
     "ArduinoInterface",
     "ArduinoCellIntegration",
     "SensorAdapter",
+    "PhoneBridge",
 ]
