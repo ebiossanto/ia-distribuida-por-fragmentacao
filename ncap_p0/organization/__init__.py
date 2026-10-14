@@ -117,3 +117,21 @@ __all__.extend([
     "create_summary_envelope", "validate_sync_envelope", "create_request_from_summary",
     "create_response_from_request", "ingest_response", "NCAPAntiEntropySession",
 ])
+
+# --- Limites de snapshot, métricas e API operacional (ramo P2.0-P2.2) ---
+from .snapshot_limits import (
+    SnapshotStorageLimits, SnapshotLimitExceeded,
+    estimate_snapshot_bytes, reserve_snapshot_capacity,
+)
+from .operational_api import (
+    HealthThresholds, snapshot_utilization, snapshot_health, liveness, readiness,
+    prometheus_snapshot_metrics, make_operational_handler, serve_operational_api,
+)
+
+__all__.extend([
+    "SnapshotStorageLimits", "SnapshotLimitExceeded",
+    "estimate_snapshot_bytes", "reserve_snapshot_capacity",
+    "HealthThresholds", "snapshot_utilization", "snapshot_health",
+    "liveness", "readiness", "prometheus_snapshot_metrics",
+    "make_operational_handler", "serve_operational_api",
+])

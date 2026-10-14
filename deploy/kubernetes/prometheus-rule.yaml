@@ -1,0 +1,23 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: ncap-critical-alerts
+  labels: {release: prometheus}
+spec:
+  groups:
+    - name: ncap-operational
+      rules:
+        - alert: NCAPOperationalCritical
+          expr: ncap_operational_health_status{status="CRITICAL"} == 1
+          for: 2m
+          labels: {severity: critical}
+          annotations:
+            summary: NCAP operational state is CRITICAL
+            description: The snapshot store has remained CRITICAL for more than 2 minutes.
+        - alert: NCAPReadinessLost
+          expr: ncap_operational_ready == 0
+          for: 2m
+          labels: {severity: critical}
+          annotations:
+            summary: NCAP node is not ready
+            description: Readiness has remained false for more than 2 minutes.

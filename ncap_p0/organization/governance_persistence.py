@@ -119,6 +119,36 @@ class SQLiteGovernanceStore:
             PRIMARY KEY(action_id, electorate, member_id),
             FOREIGN KEY(action_id) REFERENCES governance_actions(action_id) ON DELETE CASCADE
         );
+        CREATE TABLE IF NOT EXISTS anti_entropy_snapshots (
+            snapshot_id TEXT PRIMARY KEY,
+            request_message_id TEXT NOT NULL,
+            correlation_id TEXT NOT NULL,
+            signer_id TEXT NOT NULL,
+            snapshot_digest TEXT NOT NULL,
+            batch_size INTEGER NOT NULL CHECK(batch_size BETWEEN 1 AND 64),
+            item_count INTEGER NOT NULL,
+            created_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            last_accessed_at TEXT NOT NULL,
+            estimated_bytes INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS anti_entropy_snapshot_items (
+            snapshot_id TEXT NOT NULL,
+            item_index INTEGER NOT NULL,
+            action_id TEXT NOT NULL,
+            message_id TEXT NOT NULL,
+            PRIMARY KEY(snapshot_id, item_index),
+            UNIQUE(snapshot_id, action_id, message_id),
+            FOREIGN KEY(snapshot_id) REFERENCES anti_entropy_snapshots(snapshot_id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_anti_entropy_snapshot_expiry
+            ON anti_entropy_snapshots(expires_at);
+        CREATE INDEX IF NOT EXISTS idx_anti_entropy_snapshot_lru
+            ON anti_entropy_snapshots(last_accessed_at, created_at);
+        CREATE TABLE IF NOT EXISTS anti_entropy_snapshot_metrics (
+            metric_name TEXT PRIMARY KEY,
+            metric_value INTEGER NOT NULL DEFAULT 0
+        );
         CREATE TABLE IF NOT EXISTS joint_reconfigurations (
             action_id TEXT PRIMARY KEY,
             old_version INTEGER NOT NULL,
@@ -262,6 +292,137 @@ class SQLiteGovernanceStore:
             })
         return result
 
+
+
+    def create_anti_entropy_snapshot(self, *, snapshot_id: str, request_message_id: str,
+                                     correlation_id: str, signer_id: str,
+                                     snapshot_digest: str, batch_size: int,
+                                     items: list[dict], created_at: str,
+                                     expires_at: str, estimated_bytes: int = 0) -> None:
+        def operation(db):
+            db.execute(
+                """INSERT INTO anti_entropy_snapshots(
+                    snapshot_id, request_message_id, correlation_id, signer_id,
+                    snapshot_digest, batch_size, item_count, created_at, expires_at,
+                    last_accessed_at, estimated_bytes
+                ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (snapshot_id, request_message_id, correlation_id, signer_id,
+                 snapshot_digest, batch_size, len(items), created_at, expires_at,
+                 created_at, estimated_bytes),
+            )
+            db.executemany(
+                """INSERT INTO anti_entropy_snapshot_items(
+                    snapshot_id, item_index, action_id, message_id
+                ) VALUES(?, ?, ?, ?)""",
+                [(snapshot_id, index, item["action_id"], item["message_id"])
+                 for index, item in enumerate(items)],
+            )
+            self._increment_metric_db(db, "created_total", 1)
+            self._increment_metric_db(db, "items_created_total", len(items))
+            self._increment_metric_db(db, "bytes_created_total", estimated_bytes)
+        self.transactional(operation)
+
+    def get_anti_entropy_snapshot(self, snapshot_id: str) -> dict | None:
+        row = self.connection.execute(
+            "SELECT * FROM anti_entropy_snapshots WHERE snapshot_id=?", (snapshot_id,)
+        ).fetchone()
+        return dict(row) if row else None
+
+    def get_anti_entropy_snapshot_page(self, snapshot_id: str,
+                                       offset: int, limit: int,
+                                       accessed_at: str | None = None) -> list[dict]:
+        if accessed_at is not None:
+            with self.connection:
+                self.connection.execute(
+                    "UPDATE anti_entropy_snapshots SET last_accessed_at=? WHERE snapshot_id=?",
+                    (accessed_at, snapshot_id),
+                )
+                self._increment_metric_db(self.connection, "pages_served_total", 1)
+        return [dict(row) for row in self.connection.execute(
+            """SELECT item_index, action_id, message_id
+               FROM anti_entropy_snapshot_items
+               WHERE snapshot_id=? AND item_index>=?
+               ORDER BY item_index LIMIT ?""",
+            (snapshot_id, offset, limit),
+        ).fetchall()]
+
+    @staticmethod
+    def _increment_metric_db(db, name: str, amount: int = 1) -> None:
+        db.execute(
+            """INSERT INTO anti_entropy_snapshot_metrics(metric_name, metric_value)
+               VALUES(?, ?) ON CONFLICT(metric_name)
+               DO UPDATE SET metric_value=metric_value+excluded.metric_value""",
+            (name, amount),
+        )
+
+    def increment_snapshot_metric(self, name: str, amount: int = 1) -> None:
+        with self.connection:
+            self._increment_metric_db(self.connection, name, amount)
+
+    def delete_anti_entropy_snapshot(self, snapshot_id: str,
+                                     reason: str = "manual") -> bool:
+        def operation(db):
+            row = db.execute(
+                "SELECT item_count, estimated_bytes FROM anti_entropy_snapshots WHERE snapshot_id=?",
+                (snapshot_id,),
+            ).fetchone()
+            if row is None:
+                return False
+            db.execute("DELETE FROM anti_entropy_snapshots WHERE snapshot_id=?", (snapshot_id,))
+            self._increment_metric_db(db, f"deleted_{reason}_total", 1)
+            self._increment_metric_db(db, "items_deleted_total", row["item_count"])
+            self._increment_metric_db(db, "bytes_deleted_total", row["estimated_bytes"])
+            return True
+        return self.transactional(operation)
+
+    def purge_expired_anti_entropy_snapshots(self, now_iso: str) -> int:
+        rows = self.connection.execute(
+            "SELECT snapshot_id FROM anti_entropy_snapshots WHERE expires_at<=? ORDER BY expires_at",
+            (now_iso,),
+        ).fetchall()
+        for row in rows:
+            self.delete_anti_entropy_snapshot(row["snapshot_id"], "expired")
+        return len(rows)
+
+    def snapshot_storage_usage(self) -> dict:
+        row = self.connection.execute(
+            """SELECT COUNT(*) AS snapshots, COALESCE(SUM(item_count),0) AS items,
+                      COALESCE(SUM(estimated_bytes),0) AS bytes
+               FROM anti_entropy_snapshots"""
+        ).fetchone()
+        return dict(row)
+
+    def evict_lru_snapshots(self, *, snapshots_to_remove: int = 0,
+                            items_to_free: int = 0,
+                            bytes_to_free: int = 0) -> dict:
+        removed = items = bytes_removed = 0
+        rows = self.connection.execute(
+            """SELECT snapshot_id, item_count, estimated_bytes
+               FROM anti_entropy_snapshots
+               ORDER BY last_accessed_at ASC, created_at ASC, snapshot_id ASC"""
+        ).fetchall()
+        for row in rows:
+            if (removed >= snapshots_to_remove and items >= items_to_free
+                    and bytes_removed >= bytes_to_free):
+                break
+            if self.delete_anti_entropy_snapshot(row["snapshot_id"], "pressure"):
+                removed += 1
+                items += row["item_count"]
+                bytes_removed += row["estimated_bytes"]
+        return {"snapshots": removed, "items": items, "bytes": bytes_removed}
+
+    def snapshot_metrics(self) -> dict:
+        counters = {row["metric_name"]: row["metric_value"] for row in
+                    self.connection.execute("SELECT metric_name, metric_value FROM anti_entropy_snapshot_metrics")}
+        usage = self.snapshot_storage_usage()
+        return {
+            "gauges": {
+                "active_snapshots": usage["snapshots"],
+                "active_items": usage["items"],
+                "active_estimated_bytes": usage["bytes"],
+            },
+            "counters": counters,
+        }
 
     def joint_vote_message_ids(self, action_id: str) -> set[str]:
         return {row[0] for row in self.connection.execute(

@@ -77,3 +77,28 @@ class NCAPOpaqueCursorTests(NCAPAntiEntropyTests):
  def test_non_string_cursor_rejected(self):
   request=self.prepare()
   with self.assertRaises(ValueError):create_response_from_request(self.right,request,self.peers['r'],NOW,cursor=1,batch_size=2)
+
+class NCAPPersistedSnapshotTests(NCAPAntiEntropyTests):
+ def prepare_snapshot(self):
+  for electorate,member in (("OLD","b"),("OLD","c"),("NEW","b"),("NEW","e")):
+   self.right.submit_local_vote(self.action,electorate,self.ids[member],NOW)
+  summary=create_summary_envelope(self.right,self.peers['r'],self.peers['l'].replica_id,NOW)
+  request=create_request_from_summary(self.left,summary,self.peers['l'],NOW)
+  first=create_response_from_request(self.right,request,self.peers['r'],NOW,batch_size=2)
+  return request,first
+ def test_cursor_is_short_and_snapshot_is_in_sqlite(self):
+  request,first=self.prepare_snapshot();page=first['payload']['page'];cursor=page['next_cursor']
+  self.assertLess(len(cursor),1000)
+  snapshot=self.right.store.get_anti_entropy_snapshot(page['snapshot_id'])
+  self.assertEqual(snapshot['item_count'],4);self.assertEqual(snapshot['snapshot_digest'],page['snapshot_digest'])
+ def test_continuation_survives_responder_restart(self):
+  request,first=self.prepare_snapshot();cursor=first['payload']['page']['next_cursor'];snapshot_id=first['payload']['page']['snapshot_id']
+  self.right._c.close();self.right=self.open(self.b)
+  second=create_response_from_request(self.right,request,self.peers['r'],NOW,cursor=cursor,batch_size=2)
+  self.assertEqual(second['payload']['page']['snapshot_id'],snapshot_id);self.assertFalse(second['payload']['page']['has_more'])
+ def test_deleted_snapshot_invalidates_cursor(self):
+  request,first=self.prepare_snapshot();cursor=first['payload']['page']['next_cursor'];snapshot_id=first['payload']['page']['snapshot_id'];self.right.store.delete_anti_entropy_snapshot(snapshot_id)
+  with self.assertRaises(ValueError):create_response_from_request(self.right,request,self.peers['r'],NOW,cursor=cursor,batch_size=2)
+ def test_cursor_does_not_embed_message_ids(self):
+  request,first=self.prepare_snapshot();cursor=first['payload']['page']['next_cursor']
+  for message_id in self.right.store.joint_vote_message_ids(self.action):self.assertNotIn(message_id,cursor)

@@ -1,0 +1,25 @@
+services:
+  ncap:
+    build: .
+    environment:
+      NCAP_DB_PATH: /data/governance.db
+      NCAP_MAX_ACTIVE_SNAPSHOTS: "128"
+      NCAP_MAX_ITEMS_PER_SNAPSHOT: "10000"
+      NCAP_MAX_TOTAL_ITEMS: "100000"
+      NCAP_MAX_TOTAL_BYTES: "67108864"
+    volumes: ["ncap-data:/data"]
+    ports: ["9108:9108"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9108/ready', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+  prometheus:
+    image: prom/prometheus:v3.7.1
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/prometheus/ncap-alerts.yml:/etc/prometheus/ncap-alerts.yml:ro
+    ports: ["9090:9090"]
+volumes:
+  ncap-data:

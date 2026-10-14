@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 from typing import Dict, Iterable
+from uuid import uuid4
 import base64
 import hashlib
 import json
@@ -14,6 +15,7 @@ MAX_BATCH_SIZE = 64
 from ncap_p0.protocol import make_message, validate_message
 from .anti_entropy import JointAntiEntropy
 from .identity import ReplicaIdentity, verify_replica_envelope
+from .snapshot_limits import SnapshotStorageLimits, estimate_snapshot_bytes, reserve_snapshot_capacity
 
 SUMMARY_TYPE = "JOINT_SYNC_SUMMARY"
 REQUEST_TYPE = "JOINT_SYNC_REQUEST"
@@ -97,46 +99,45 @@ def create_request_from_summary(manager, summary_envelope: dict, identity: Repli
                            identity, now, correlation_id=summary_envelope["correlation_id"])
 
 
-def _cursor_body(*, request_message_id: str, correlation_id: str,
-                 snapshot: list[dict], offset: int, batch_size: int,
-                 expires_at: str, signer_id: str) -> dict:
-    canonical = json.dumps(snapshot, sort_keys=True, separators=(",", ":")).encode("utf-8")
+def _cursor_body(*, snapshot_id: str, snapshot_digest: str, offset: int,
+                 expires_at: str, signer_id: str, request_message_id: str,
+                 correlation_id: str) -> dict:
     return {
-        "version": 1,
-        "request_message_id": request_message_id,
-        "correlation_id": correlation_id,
-        "snapshot": snapshot,
-        "snapshot_digest": hashlib.sha256(canonical).hexdigest(),
+        "version": 2,
+        "snapshot_id": snapshot_id,
+        "snapshot_digest": snapshot_digest,
         "offset": offset,
-        "batch_size": batch_size,
         "expires_at": expires_at,
         "signer_id": signer_id,
+        "request_message_id": request_message_id,
+        "correlation_id": correlation_id,
     }
 
 
 def _encode_cursor(body: dict, identity: ReplicaIdentity) -> str:
     encoded = json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8")
     signature = identity.private_key.sign(encoded)
-    token = {
+    wrapper = {
         "body": base64.urlsafe_b64encode(encoded).decode("ascii"),
         "signature": base64.urlsafe_b64encode(signature).decode("ascii"),
     }
     return base64.urlsafe_b64encode(
-        json.dumps(token, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        json.dumps(wrapper, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ).decode("ascii")
 
 
-def _decode_cursor(token: str, identity: ReplicaIdentity, request_envelope: dict,
-                   now: datetime) -> dict:
+def _decode_cursor(token: str, identity: ReplicaIdentity,
+                   request_envelope: dict, now: datetime) -> dict:
     try:
-        raw = base64.urlsafe_b64decode(token.encode("ascii"))
-        wrapper = json.loads(raw.decode("utf-8"))
+        wrapper = json.loads(base64.urlsafe_b64decode(token.encode("ascii")).decode("utf-8"))
         encoded = base64.urlsafe_b64decode(wrapper["body"].encode("ascii"))
         signature = base64.urlsafe_b64decode(wrapper["signature"].encode("ascii"))
         body = json.loads(encoded.decode("utf-8"))
         Ed25519PublicKey.from_public_bytes(identity.public_key_bytes).verify(signature, encoded)
     except Exception as exc:
         raise ValueError("invalid opaque pagination cursor") from exc
+    if body.get("version") != 2:
+        raise ValueError("unsupported opaque cursor version")
     if body.get("signer_id") != identity.replica_id:
         raise ValueError("cursor signer mismatch")
     if body.get("request_message_id") != request_envelope["message_id"]:
@@ -146,12 +147,6 @@ def _decode_cursor(token: str, identity: ReplicaIdentity, request_envelope: dict
     expires = datetime.fromisoformat(body["expires_at"].replace("Z", "+00:00"))
     if now >= expires:
         raise ValueError("opaque pagination cursor expired")
-    snapshot = body.get("snapshot")
-    if not isinstance(snapshot, list):
-        raise ValueError("invalid cursor snapshot")
-    canonical = json.dumps(snapshot, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    if hashlib.sha256(canonical).hexdigest() != body.get("snapshot_digest"):
-        raise ValueError("cursor snapshot digest mismatch")
     return body
 
 
@@ -173,30 +168,71 @@ def _requested_snapshot(manager, request: dict) -> list[dict]:
     return available
 
 
+def _snapshot_digest(items: list[dict]) -> str:
+    canonical = json.dumps(items, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(canonical).hexdigest()
+
+
 def create_response_from_request(manager, request_envelope: dict, identity: ReplicaIdentity,
                                  now: datetime, *, cursor: str | None = None,
-                                 batch_size: int = DEFAULT_BATCH_SIZE) -> dict:
+                                 batch_size: int = DEFAULT_BATCH_SIZE,
+                                 storage_limits: SnapshotStorageLimits | None = None) -> dict:
     request = request_envelope["payload"]
     if request["organism_id"] != manager.organism_id:
         raise ValueError("request belongs to another organism")
     if not isinstance(batch_size, int) or batch_size < 1 or batch_size > MAX_BATCH_SIZE:
         raise ValueError("invalid anti-entropy batch size")
+    now_iso = now.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    manager.store.purge_expired_anti_entropy_snapshots(now_iso)
     if cursor is None:
-        snapshot = _requested_snapshot(manager, request)
+        items = _requested_snapshot(manager, request)
+        limits = storage_limits or SnapshotStorageLimits()
+        estimated_bytes = estimate_snapshot_bytes(items)
+        reserve_snapshot_capacity(manager.store, limits, len(items), estimated_bytes)
+        snapshot_id = f"snapshot-{uuid4()}"
+        digest = _snapshot_digest(items)
         offset = 0
         effective_batch_size = batch_size
         expires_at = (now.astimezone(timezone.utc) + timedelta(minutes=5)).isoformat().replace("+00:00", "Z")
+        manager.store.create_anti_entropy_snapshot(
+            snapshot_id=snapshot_id,
+            request_message_id=request_envelope["message_id"],
+            correlation_id=request_envelope["correlation_id"],
+            signer_id=identity.replica_id,
+            snapshot_digest=digest,
+            batch_size=effective_batch_size,
+            items=items,
+            created_at=now_iso,
+            expires_at=expires_at,
+            estimated_bytes=estimated_bytes,
+        )
+        snapshot = manager.store.get_anti_entropy_snapshot(snapshot_id)
     else:
         if not isinstance(cursor, str):
             raise ValueError("cursor must be an opaque string")
         body = _decode_cursor(cursor, identity, request_envelope, now)
-        snapshot = body["snapshot"]
+        snapshot_id = body["snapshot_id"]
+        snapshot = manager.store.get_anti_entropy_snapshot(snapshot_id)
+        if snapshot is None:
+            raise ValueError("pagination snapshot not found or expired")
+        if snapshot["snapshot_digest"] != body["snapshot_digest"]:
+            raise ValueError("cursor snapshot digest mismatch")
+        if snapshot["signer_id"] != identity.replica_id:
+            raise ValueError("snapshot signer mismatch")
+        if snapshot["request_message_id"] != request_envelope["message_id"]:
+            raise ValueError("snapshot belongs to another request")
+        if snapshot["correlation_id"] != request_envelope["correlation_id"]:
+            raise ValueError("snapshot correlation mismatch")
+        if snapshot["expires_at"] != body["expires_at"]:
+            raise ValueError("cursor expiry mismatch")
         offset = body["offset"]
-        effective_batch_size = body["batch_size"]
-        expires_at = body["expires_at"]
+        effective_batch_size = snapshot["batch_size"]
+        expires_at = snapshot["expires_at"]
         if batch_size != DEFAULT_BATCH_SIZE and batch_size != effective_batch_size:
             raise ValueError("batch size cannot change during snapshot pagination")
-    selected = snapshot[offset:offset + effective_batch_size]
+    selected = manager.store.get_anti_entropy_snapshot_page(
+        snapshot_id, offset, effective_batch_size, accessed_at=now_iso
+    )
     grouped = {}
     for item in selected:
         envelopes = manager.store.joint_vote_envelopes_by_message_ids(
@@ -206,16 +242,18 @@ def create_response_from_request(manager, request_envelope: dict, identity: Repl
             raise ValueError("snapshot envelope is no longer available")
         grouped.setdefault(item["action_id"], []).append(envelopes[0])
     next_offset = offset + len(selected)
-    has_more = next_offset < len(snapshot)
+    has_more = next_offset < snapshot["item_count"]
     next_cursor = None
     if has_more:
-        body = _cursor_body(
+        next_cursor = _encode_cursor(_cursor_body(
+            snapshot_id=snapshot_id,
+            snapshot_digest=snapshot["snapshot_digest"],
+            offset=next_offset,
+            expires_at=expires_at,
+            signer_id=identity.replica_id,
             request_message_id=request_envelope["message_id"],
-            correlation_id=request_envelope["correlation_id"], snapshot=snapshot,
-            offset=next_offset, batch_size=effective_batch_size,
-            expires_at=expires_at, signer_id=identity.replica_id,
-        )
-        next_cursor = _encode_cursor(body, identity)
+            correlation_id=request_envelope["correlation_id"],
+        ), identity)
     payload = {
         "organism_id": manager.organism_id,
         "sender_id": identity.replica_id,
@@ -224,12 +262,11 @@ def create_response_from_request(manager, request_envelope: dict, identity: Repl
                       for action_id, envelopes in sorted(grouped.items())],
         "page": {
             "item_count": len(selected),
-            "total_items": len(snapshot),
+            "total_items": snapshot["item_count"],
             "has_more": has_more,
             "next_cursor": next_cursor,
-            "snapshot_digest": hashlib.sha256(
-                json.dumps(snapshot, sort_keys=True, separators=(",", ":")).encode("utf-8")
-            ).hexdigest(),
+            "snapshot_id": snapshot_id,
+            "snapshot_digest": snapshot["snapshot_digest"],
         },
     }
     return _signed_message(RESPONSE_TYPE, identity.replica_id, request["sender_id"], payload,

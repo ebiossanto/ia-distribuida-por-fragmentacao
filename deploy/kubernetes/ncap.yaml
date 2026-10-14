@@ -1,0 +1,44 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: ncap-data}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 1Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: ncap}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: ncap}}
+  template:
+    metadata:
+      labels: {app: ncap}
+    spec:
+      containers:
+        - name: ncap
+          image: example/ncap:p2.2
+          ports: [{name: operational, containerPort: 9108}]
+          env:
+            - {name: NCAP_DB_PATH, value: /data/governance.db}
+          livenessProbe:
+            httpGet: {path: /live, port: operational}
+            periodSeconds: 10
+            timeoutSeconds: 2
+          readinessProbe:
+            httpGet: {path: /ready, port: operational}
+            periodSeconds: 5
+            timeoutSeconds: 2
+          volumeMounts: [{name: data, mountPath: /data}]
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: ncap-data}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ncap
+  labels: {app: ncap}
+spec:
+  selector: {app: ncap}
+  ports: [{name: operational, port: 9108, targetPort: operational}]

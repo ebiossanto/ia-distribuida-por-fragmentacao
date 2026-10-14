@@ -1,0 +1,8 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: ncap
+  labels: {release: prometheus}
+spec:
+  selector: {matchLabels: {app: ncap}}
+  endpoints: [{port: operational, path: /metrics, interval: 15s}]
