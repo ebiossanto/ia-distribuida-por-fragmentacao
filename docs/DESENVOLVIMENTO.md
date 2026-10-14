@@ -238,7 +238,7 @@ Registrar aqui toda dívida identificada; zerar ou justificar a cada rodada.
 | Item | Impacto | Rodada-alvo |
 |---|---|---|
 | Mensagens organizacionais (`GROUP_PROPOSE`, `TASK_OFFER`, `TASK_BID`, …) foram desenhadas mas **não implementadas** | O mercado de tarefas por competência ainda é local, não distribuído | P0.9 |
-| Não existe CI (integração contínua) | Regressão só é detectada quem roda na mão | P0.8 |
+| Não havia CI — agora existe (`.github/workflows/ci.yml`, 13/10/2026) | — | P0.8 (ampliar) |
 | Não há benchmark de desempenho | Não sabemos custo por inferência nem por evento | P1.0 |
 | Persistência sem modo em memória | Testes de organização dependem de arquivos temporários | P0.9 |
 | Sem cobertura de código medida | Não sabemos o que não está testado | P0.8 |

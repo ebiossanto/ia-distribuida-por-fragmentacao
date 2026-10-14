@@ -24,14 +24,15 @@ Regra de ouro: **uma rodada só fecha com os 8 passos do ciclo padrão**
 
 Nenhum requer código novo. Todos exigem cerca de **1 sessão de trabalho**.
 
-- [ ] **A1. Confirmar o ambiente** — instalar `requirements.txt`, rodar
+- [x] **A1. Confirmar o ambiente** — instalar `requirements.txt`, rodar
       `python -m unittest discover -s tests -v`, esperar `Ran 41 tests ... OK`.
-      Registrar data/versões em `CONTINUIDADE.md` §2.
-- [ ] **A2. Criar o repositório privado e publicar** — já feito neste ciclo de
+      Registrar data/versões em `CONTINUIDADE.md` §2. *(concluído em 13/10/2026)*
+- [x] **A2. Criar o repositório privado e publicar** — já feito neste ciclo de
       trabalho; verificar que `git log` mostra o commit inicial e que a tag `P0.7`
-      existe.
-- [ ] **A3. Ligar o CI mínimo** — workflow GitHub Actions que roda a suíte em
+      existe. *(concluído em 13/10/2026)*
+- [x] **A3. Ligar o CI mínimo** — workflow GitHub Actions que roda a suíte em
       Python 3.10, 3.11 e 3.12 a cada push (tarefa da P0.8, mas pode sair hoje).
+      *(concluído em 13/10/2026 — `.github/workflows/ci.yml`)*
 - [ ] **A4. Medir cobertura** — `coverage run -m unittest discover -s tests` e
       anotar o percentual em `DESENVOLVIMENTO.md` §9 (linha de dívida técnica).
 - [ ] **A5. Padronizar as evidências** — mover as saídas JSON avulsas para
@@ -92,7 +93,8 @@ pode ser considerada confiável.
 - [ ] T6. **Testes de adversidade** — partição durante a votação; voto duplicado;
       chave revogada votando; política alterada no meio da votação; quorum não
       atingido antes do `EXPIRED`.
-- [ ] T7. **CI** — GitHub Actions com matriz Python 3.10/3.11/3.12.
+- [x] T7. **CI** — GitHub Actions com matriz Python 3.10/3.11/3.12.
+      *(entregue fora de ordem em 13/10/2026 — resta ampliar com cobertura e lint)*
 
 **Entregáveis**
 `docs/GOVERNANCIA_EVENTOS.md` · `ncap_p0/organization/membership.py` ·

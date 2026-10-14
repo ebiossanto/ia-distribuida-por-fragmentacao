@@ -134,8 +134,9 @@ Nenhuma pendência **bloqueia** o início da P0.8. As que existem estão listada
 `DESENVOLVIMENTO.md` → "Dívida técnica conhecida". As duas mais relevantes para
 quem retoma:
 
-1. **Não existe CI.** Enquanto não houver, a verificação manual do passo 3 é
-   obrigatória em toda sessão de trabalho.
+1. **CI recém-criado (13/10/2026).** Ele roda a suíte em Python 3.10/3.11/3.12 a
+   cada push; enquanto ele não estiver verde no GitHub, a verificação manual do
+   passo 3 continua obrigatória em toda sessão de trabalho.
 2. **As mensagens organizacionais desenhadas (`TASK_OFFER`, `TASK_BID`,
    `GROUP_PROPOSE`, …) não foram implementadas.** O planejamento está no diário
    original (`historico/ideia/`); a implementação é tarefa da P0.9.
