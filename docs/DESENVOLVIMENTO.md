@@ -77,8 +77,11 @@ transporte real ou por um núcleo embarcado sem reescrever o núcleo neural.
 | `ncap_p0/organization/dna.py` | `OrganismDNA`: log constitucional encadeado por digest, só aceita mutações com certificados regionais |
 | `ncap_p0/organization/evidence.py` | `PersistentEvidenceRegistry`: publica/ingere/confirm evidência com verificação criptográfica e persistência |
 | `ncap_p0/organization/governance.py` | `GovernancePolicy` versionada **assinada** (D13), `MembershipLedger`, `GovernanceEngine`, quorum por evento, rotação com sobreposição (D14), `PartitionedVotingNetwork` |
-| `ncap_p0/organization/governance_persistence.py` | Journal SQLite transacional da governança (5 tabelas): políticas, ações, votos, auditoria, reconfigurações conjuntas |
-| `ncap_p0/organization/joint_consensus.py` | Reconfiguração conjunta: quorums independentes das configurações antiga e candidata |
+| `ncap_p0/organization/governance_persistence.py` | Journal SQLite transacional da governança (6 tabelas): políticas, ações, votos, auditoria, reconfigurações conjuntas e **votos assinados** |
+| `ncap_p0/organization/joint_consensus.py` | Reconfiguração conjunta: quorums independentes das configurações antiga e candidata; `vote()` **desativado** (só voto assinado) |
+| `ncap_p0/organization/joint_vote.py` | Envelope `JOINT_CONFIG_VOTE` **assinado em Ed25519** + validação no receptor (fecha a pendência nº 3 no caminho de reconfiguração) |
+| `ncap_p0/organization/anti_entropy.py` | Sincronização explícita entre réplicas: comparação por `message_id`, transferência mínima, divergência detectada **antes** do commit, idempotência |
+| `ncap_p0/organization/anti_entropy_ncap.py` | Transporte da sincronização pelo protocolo NCAP: `JOINT_SYNC_SUMMARY`/`REQUEST`/`RESPONSE`, todos assinados; sessão de alto nível |
 | `ncap_p0/channels/authorization.py` | `ChannelAuthorization` (operador, propósito, alcance, auditoria) — portão dos canais experimentais |
 | `ncap_p0/channels/steganography.py` | Embute/extrai envelope NCAP nos LSB de um PNG |
 | `ncap_p0/channels/png_lsb.py` | Codec PNG mínimo (biblioteca padrão) + leitura/escrita de LSB |
@@ -168,7 +171,7 @@ python -m unittest discover -s tests -v     # 41 testes
 
 ## 5. Ciclo padrão de uma rodada (Definition of Done)
 
-Cada rodada (`P0.8`, `P0.9`, …) segue o mesmo roteiro. Não pule etapas.
+Cada rodada (`P0.8`, `E1`, …) segue o mesmo roteiro. Não pule etapas.
 
 ```text
 1. ESPECIFICAR   → criar docs/<NOME_DA_RODADA>.md com objetivo, modelo de dados,
@@ -204,7 +207,12 @@ teste sem experimento, ou experimento sem doc, é rodada aberta.
 ```text
 HELLO  DESCRIBE  HEARTBEAT  TASK  RESULT  ACK  ERROR  GOODBYE
 REGISTRY_EVENT  REGISTRY_CONFIRMATION  EQUIVOCATION_PROOF
+JOINT_CONFIG_VOTE  JOINT_SYNC_SUMMARY  JOINT_SYNC_REQUEST  JOINT_SYNC_RESPONSE
 ```
+
+15 tipos. Os quatro últimos vieram do ramo paralelo (P0.8c): voto de
+reconfiguração assinado e as três mensagens de sincronização NCAP. Todos são
+**validados e assinados** no receptor, como os demais envelopes.
 
 Adicionar tipo exige: constante em `MESSAGE_TYPES` → teste de rejeição de tipo
 desconhecido → documentação → schema.
@@ -215,7 +223,7 @@ desconhecido → documentação → schema.
 
 | # | Decisão | Motivo | Consequência |
 |---|---|---|---|
-| D1 | Simulador em processo único primeiro | Depurar cooperação sem variável de rede | Rede real só no P0.9 |
+| D1 | Simulador em processo único primeiro | Depurar cooperação sem variável de rede | Rede real só no E1 |
 | D2 | MLP própria em Python puro | Comportamento observável, portável para C++/Rust | Sem GPU, sem LLM |
 | D3 | JSON primeiro, CBOR depois | Legibilidade nas evidências | Overhead; CBOR fica para embarcado |
 | D4 | HMAC no P0.2, Ed25519 no P0.7 | Evoluir confiança sem reescrever o resto | HMAC permanece só para mensagens operacionais |
@@ -231,6 +239,8 @@ desconhecido → documentação → schema.
 | D14 | **Rotação de chave com janela de sobreposição** (fecha a T4 da P0.8) | Trocar a chave de corta faz perder mensagens assinadas com a chave anterior ainda em trânsito | `rotate_key(overlap_seconds=...)` mantém as duas chaves válidas durante a graça e descarta a antiga quando ela fecha; `revoke()` limpa a sobreposição |
 | D15 | **`MembershipPolicy` e `GovernancePolicy` são conceitos distintos** | O ramo paralelo (P0.8b) trouxe um segundo `MembershipPolicy`, colidindo com o do registro | A do ramo foi renomeada para `GovernancePolicy` (era a nova); nenhum teste antigo foi tocado. Renomear a antiga teria quebrado `organism.py` e ~35 referências |
 | D16 | **Merge do ramo paralelo foi 100 % aditivo** | Os dois ramos partiram do mesmo base P0.7 | Medido antes de copiar: zero linhas removidas em `organism.py`, `byzantine.py`, `dna.py`. Onde divergiram (`registry_confirmation_envelope`, `persistence.py`, `__init__.py`) prevaleceu a versão do repositório |
+| D17 | **Anti-entropia é explícita, nunca periódica** | O autor proíbe replicação automática; a sincronização só pode existir como ato deliberado | `synchronize()` vive só em `anti_entropy*.py` e só roda quando chamado. Nenhum timer, nenhuma rotina em fundo, nenhum `NCAPAntiEntropySession` fora das entradas explícitas. Verificado por grep na P0.8c e registrado no §D do roadmap |
+| D18 | **Duas séries de rótulos no roadmap (`P0.x` concluído, `E1…E4` a executar)** | O ramo paralelo numerou suas próprias rodadas `P0.9`, `P1.0` … `P1.8`, criando duas colisões ativas (`P0.9`, `P1.0`, `P1.1`) entre documentos dentro da mesma pasta `docs/` | 53 rótulos renumerados em 7 documentos; a série concluída ficou intacta por ser imutável. Convencão: `P0.x`/`P1.x` sem qualificador é do repositório, os do ramo são citados como *"ramo P1.8"* |
 
 ---
 
@@ -262,21 +272,23 @@ Registrar aqui toda dívida identificada; zerar ou justificar a cada rodada.
 
 | Item | Impacto | Rodada-alvo |
 |---|---|---|
-| Mensagens organizacionais (`GROUP_PROPOSE`, `TASK_OFFER`, `TASK_BID`, …) foram desenhadas mas **não implementadas** | O mercado de tarefas por competência ainda é local, não distribuído | P0.9 |
+| Mensagens organizacionais (`GROUP_PROPOSE`, `TASK_OFFER`, `TASK_BID`, …) foram desenhadas mas **não implementadas** | O mercado de tarefas por competência ainda é local, não distribuído | E1 |
 | Não havia CI — agora existe (`.github/workflows/ci.yml`, 13/10/2026) | — | P0.8 (ampliar) |
-| Não há benchmark de desempenho | Não sabemos custo por inferência nem por evento | P1.0 |
-| Persistência sem modo em memória | Testes de organização dependem de arquivos temporários | P0.9 |
+| Não há benchmark de desempenho | Não sabemos custo por inferência nem por evento | E2 |
+| Persistência sem modo em memória | Testes de organização dependem de arquivos temporários | E1 |
 | Sem cobertura de código medida | Não sabemos o que não está testado | P0.8 |
 | Identidade e chaves sem rotação/revogação | ~~resolvido~~ — revogação (P0.8) e rotação com sobreposição (P0.8b) entregues | — |
-| Envelope sempre JSON | Pesado para ESP32 | P1.0/P2.0 |
+| Envelope sempre JSON | Pesado para ESP32 | E2/E4 |
 | README e docs dividem parte do conteúdo | Risco de divergência | contínuo |
-| Votos de `GovernedAction` são `member_id` em **string**, sem prova criptográfica | Um chamador malicioso vota por qualquer membro local | P0.9 |
-| `commit()` do `JointConsensusManager` grava o SQLite **antes** de validar no ledger em memória | Os dois stores podem divergir numa falha no meio | P0.9 |
-| `OrganismDNA.append()` confia nos certificados regionais **por valor**, sem rever as assinaturas | Certificado forjado seria aceito pelo log | P0.9 |
-| Experimentos de BFT usam `uuid4()` no `proposal_id` | `proof_digest`/`dna_head` mudam a cada execução — evidência não reproduzível byte a byte | P0.9 |
-| Consenso em **processo único** (um processo assina por todos os validadores) | Nada foi validado com latência, perda ou falha real | P0.9 |
-| `NewViewCertificate` não carrega assinaturas (só `voters`) | Terceiro não consegue verificar a troca de visão | P0.9 |
-| Roadmap com **4 colisões de numeração** (P0.8, P0.9, P1.0, P1.1) contra o ramo paralelo | Dois "P0.8" convivendo em documentação | próxima sessão |
+| Votos de `GovernedAction` são `member_id` em **string**, sem prova criptográfica | Um chamador malicioso vota por qualquer membro local — ~~fechado no caminho de reconfiguração~~ (`vote()` lança `unsigned vote disabled`, P0.8c); **resta** `GovernanceEngine.confirm()` das ações comuns | E1 |
+| `commit()` do `JointConsensusManager` grava o SQLite **antes** de validar no ledger em memória | Os dois stores podem divergir numa falha no meio | E1 |
+| `OrganismDNA.append()` confia nos certificados regionais **por valor**, sem rever as assinaturas | Certificado forjado seria aceito pelo log | E1 |
+| Experimentos de BFT usam `uuid4()` no `proposal_id` | `proof_digest`/`dna_head` mudam a cada execução — evidência não reproduzível byte a byte | E1 |
+| Consenso em **processo único** (um processo assina por todos os validadores) | Nada foi validado com latência, perda ou falha real | E1 |
+| `NewViewCertificate` não carrega assinaturas (só `voters`) | Terceiro não consegue verificar a troca de visão | E1 |
+| ~~Roadmap com **4 colisões de numeração** contra o ramo paralelo~~ | **Resolvido na P0.8c**: série `E1…E4` criada; 53 rótulos renumerados. Sobra a sobreposição histórica `P0.8`, tratada por convenção de escrita (D18) | — |
+| Cursor de paginação **não é vinculado ao solicitante** (P0.8c) | Token capturado é reproduzível durante 5 min; inofensivo só porque ainda é processo único | **antes de E1** |
+| Cursor de paginação embute a lista **inteira** de `message_id` | Token cresce linearmente com o inventário | E2 |
 
 ---
 
@@ -305,4 +317,6 @@ python -m experiments.equivocation_proof
 python -m experiments.persistent_evidence
 python -m experiments.governance_partition
 python -m experiments.joint_reconfiguration
+python -m experiments.anti_entropy_joint
+python -m experiments.anti_entropy_ncap
 ```

@@ -1,4 +1,9 @@
 # NCAP P0.8 - Consenso regional e DNA do organismo
+> **Nota de numeração.** Os rótulos `P0.x`/`P1.x` citados neste documento
+> são da série do **ramo paralelo** do autor, desenvolvida fora deste
+> repositório. No roadmap daqui, as rodadas **concluídas** são `P0`…`P0.8c` e
+> as **a executar** são `E1`…`E4` — ver `docs/ROADMAP.md` → "Sobre a
+> numeração".
 
 ## Decisão
 

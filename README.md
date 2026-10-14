@@ -1,7 +1,7 @@
 # IA Distribuída por Fragmentação
 
 > **Distributed Neural Cell Network (DNCN)** — protocolo **NCAP** (*Neural Cell Awareness Protocol*)
-> Repositório de pesquisa · versão atual: **NCAP P0.8** · 94 testes aprovados
+> Repositório de pesquisa · versão atual: **NCAP P0.8c** · 186 testes aprovados
 
 Em vez de um modelo gigante rodando em um servidor, este projeto estuda uma **colônia neural**
 composta por muitas **células pequenas e autônomas**, espalhadas por processos, máquinas e
@@ -28,6 +28,7 @@ A pergunta científica central é:
 | **P0.7** | Identidade **Ed25519** por réplica, relógio de **Lamport**, **confirmação distribuída** com quorum | 41 |
 | **P0.8** | **Governança**: política de membros versionada e assinada, estados `PENDING/CONFIRMED/REJECTED/EXPIRED`, quorum por tipo de evento e **tranca estrutural** (divisão/fusão/substituição só valem com quorum) | **94** |
 | **P0.8b** | **Camada BFT**: comitê regional `2f+1`, DNA constitucional encadeado, mudança de visão, prova de equivocação persistente, governança com journal SQLite, **reconfiguração conjunta**, assinatura de cada versão da política e **rotação de chave com sobreposição** | **163** |
+| **P0.8c** | **Votos assinados e anti-entropia**: voto de reconfiguração obrigatoriamente assinado em Ed25519 (`vote()` sem assinatura foi removido), reconfiguração pendente restaurada após reinício, **sincronização explícita entre réplicas** por `synchronize()`, paginação com **cursor opaco assinado** e 4 tipos de mensagem NCAP novos | **186** |
 
 Hierarquia atualmente sustentada pelo código:
 
@@ -45,6 +46,8 @@ Células
                                                         └─► Evidência persistente
                                                               └─► Governança transacional
                                                                     + reconfiguração conjunta
+                                                                          └─► Votos assinados + sincronização
+                                                                                explícita entre réplicas (P0.8c)
 ```
 
 ---
@@ -57,7 +60,7 @@ Requisitos: **Python 3.10+** (testado em 3.12).
 # 1. dependência criptográfica
 python -m pip install -r requirements.txt
 
-# 2. suíte de testes (163 testes)
+# 2. suíte de testes (186 testes)
 python -m unittest discover -s tests -v
 
 # 3. demonstração principal
@@ -78,7 +81,9 @@ python -m experiments.view_change              # líder bizantino + mudança de 
 python -m experiments.equivocation_proof       # prova criptográfica de equivocação
 python -m experiments.persistent_evidence      # evidência persistente + restart
 python -m experiments.governance_partition     # partição bloqueia quorum (P0.8b)
-python -m experiments.joint_reconfiguration    # reconfiguração conjunta
+python -m experiments.joint_reconfiguration    # reconfiguração conjunta (P0.8c: só votos assinados)
+python -m experiments.anti_entropy_joint       # sincronização explícita entre réplicas (P0.8c)
+python -m experiments.anti_entropy_ncap        # sincronização pelo protocolo NCAP (P0.8c)
 ```
 
 Os experimentos das rodadas **P0 a P0.8** são **determinísticos com semente
@@ -125,11 +130,12 @@ ia-distribuida-por-fragmentacao/
 │   │                               persistência, relógio lógico, envelopes,
 │   │                               política de membros e governança,
 │   │                               consenso BFT, DNA, evidência,
-│   │                               governança transacional e joint consensus
+│   │                               governança transacional, joint consensus,
+│   │                               votos assinados e anti-entropia NCAP
 │   └── channels/                 ← canais EXPERIMENTAIS (estego, ICMP, scan),
 │                                   sempre atrás de ChannelAuthorization
 │
-├── tests/                        ← 163 testes automatizados (unittest)
+├── tests/                        ← 186 testes automatizados (unittest)
 ├── experiments/                  ← demonstrações reproduzíveis
 ├── schemas/                      ← JSON Schema Draft 2020-12
 ├── examples/                     ← mensagens de exemplo
@@ -196,13 +202,21 @@ global.
 
 ## Próximas rodadas (resumo)
 
-1. **P0.9 — Transporte real**: descoberta mDNS/DNS-SD e MQTT 5 em laboratório isolado,
-   rotação de chaves com sobreposição, adaptador CBOR para dispositivos restritos.
-2. **P1.0 — Escalabilidade**: ensaios com 100 / 1.000 / 10.000 células e métricas
+1. **E1 — Transporte real**: descoberta mDNS/DNS-SD e MQTT 5 em laboratório isolado,
+   adaptador CBOR para dispositivos restritos e **vinculação do cursor de
+   paginação ao solicitante** (dívida da P0.8c).
+2. **E2 — Escalabilidade**: ensaios com 100 / 1.000 / 10.000 células e métricas
    (latência, bytes, memória, acurácia, recuperação).
-3. **P1.1 — Aprendizado distribuído**: treino local, agregação de atualizações e
+3. **E3 — Aprendizado distribuído**: treino local, agregação de atualizações e
    comparação com o modelo centralizado.
-4. **P2.0 — Hardware**: núcleo de inferência em C++/Rust e célula física em ESP32.
+4. **E4 — Hardware**: núcleo de inferência em C++/Rust e célula física em ESP32.
+
+> **Sobre a numeração:** as rodadas **concluídas** seguem a série original
+> `P0` … `P0.8c` (imutável, com tags no git). As **a executar** usam `E1`…`E4`,
+> série criada em 14/10/2026 para não colidir com o ramo de consenso bizantino
+> desenvolvido fora deste repositório, que numerou suas próprias rodadas
+> `P0.9`, `P1.0` … `P1.8`. Convencão: `P0.x`/`P1.x` sem qualificador referem-se
+> a este repositório; os do ramo são sempre citados como *"ramo P1.8"*.
 
 Detalhamento, tarefas e critérios de aceite em [`docs/ROADMAP.md`](docs/ROADMAP.md).
 

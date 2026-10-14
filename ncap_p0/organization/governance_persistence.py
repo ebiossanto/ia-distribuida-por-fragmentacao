@@ -109,6 +109,16 @@ class SQLiteGovernanceStore:
             details_json TEXT NOT NULL,
             occurred_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS joint_signed_votes (
+            action_id TEXT NOT NULL,
+            electorate TEXT NOT NULL CHECK(electorate IN ('OLD','NEW')),
+            member_id TEXT NOT NULL,
+            message_id TEXT NOT NULL UNIQUE,
+            envelope_json TEXT NOT NULL,
+            received_at TEXT NOT NULL,
+            PRIMARY KEY(action_id, electorate, member_id),
+            FOREIGN KEY(action_id) REFERENCES governance_actions(action_id) ON DELETE CASCADE
+        );
         CREATE TABLE IF NOT EXISTS joint_reconfigurations (
             action_id TEXT PRIMARY KEY,
             old_version INTEGER NOT NULL,
@@ -206,6 +216,74 @@ class SQLiteGovernanceStore:
                                               "new_votes": sorted(new_votes)}, sort_keys=True), iso(now)),
             )
         self.transactional(operation)
+
+
+    def save_signed_joint_vote(self, action: GovernedAction, envelope: dict,
+                               electorate: str, member_id: str, now: datetime) -> bool:
+        def operation(db):
+            db.execute(
+                "UPDATE governance_actions SET state=?, action_json=?, updated_at=? WHERE action_id=?",
+                (action.state, json.dumps(action_to_dict(action), sort_keys=True), iso(now), action.action_id),
+            )
+            cursor = db.execute(
+                """INSERT INTO joint_signed_votes(action_id, electorate, member_id, message_id, envelope_json, received_at)
+                   VALUES(?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(action_id, electorate, member_id) DO NOTHING""",
+                (action.action_id, electorate, member_id, envelope["message_id"],
+                 json.dumps(envelope, sort_keys=True), iso(now)),
+            )
+            db.execute(
+                "INSERT INTO governance_votes VALUES(?, ?, ?, ?) ON CONFLICT(action_id, electorate, member_id) DO NOTHING",
+                (action.action_id, electorate, member_id, iso(now)),
+            )
+            db.execute(
+                "INSERT INTO governance_audit(event_type, aggregate_id, details_json, occurred_at) VALUES('SIGNED_JOINT_VOTE', ?, ?, ?)",
+                (action.action_id, json.dumps({"electorate": electorate, "member_id": member_id,
+                                              "message_id": envelope["message_id"], "state": action.state}, sort_keys=True), iso(now)),
+            )
+            return cursor.rowcount == 1
+        return self.transactional(operation)
+
+    def load_pending_joint_reconfigurations(self) -> list[dict]:
+        rows = self.connection.execute(
+            """SELECT j.*, a.action_json FROM joint_reconfigurations j
+               JOIN governance_actions a ON a.action_id=j.action_id
+               WHERE j.state='PENDING' ORDER BY j.action_id"""
+        ).fetchall()
+        result = []
+        for row in rows:
+            result.append({
+                "action": action_from_dict(json.loads(row["action_json"])),
+                "old_version": row["old_version"],
+                "new_policy": policy_from_dict(json.loads(row["new_policy_json"])),
+                "old_quorum": row["old_quorum"], "new_quorum": row["new_quorum"],
+                "old_votes": set(json.loads(row["old_votes_json"])),
+                "new_votes": set(json.loads(row["new_votes_json"])),
+            })
+        return result
+
+
+    def joint_vote_message_ids(self, action_id: str) -> set[str]:
+        return {row[0] for row in self.connection.execute(
+            "SELECT message_id FROM joint_signed_votes WHERE action_id=?", (action_id,)
+        ).fetchall()}
+
+    def joint_vote_envelopes_by_message_ids(self, action_id: str,
+                                            message_ids: set[str]) -> list[dict]:
+        if not message_ids:
+            return []
+        placeholders = ",".join("?" for _ in message_ids)
+        rows = self.connection.execute(
+            f"SELECT envelope_json FROM joint_signed_votes WHERE action_id=? AND message_id IN ({placeholders}) ORDER BY message_id",
+            [action_id, *sorted(message_ids)],
+        ).fetchall()
+        return [json.loads(row[0]) for row in rows]
+
+    def load_signed_joint_votes(self, action_id: str) -> list[dict]:
+        return [json.loads(row[0]) for row in self.connection.execute(
+            "SELECT envelope_json FROM joint_signed_votes WHERE action_id=? ORDER BY electorate, member_id",
+            (action_id,),
+        ).fetchall()]
 
     def load(self) -> tuple[MembershipLedger | None, Dict[str, GovernedAction]]:
         policies = [policy_from_dict(json.loads(row[0])) for row in self.connection.execute(

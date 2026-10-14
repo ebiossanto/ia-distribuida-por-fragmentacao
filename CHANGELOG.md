@@ -1,9 +1,87 @@
 # Changelog
 
 Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
-Todas as versões são experimentos de pesquisa (prefixo `P0.x`) e seguem a hipótese do projeto.
+As rodadas **concluídas** usam o prefixo `P0.x` (série original, imutável); as
+**a executar** usam `E1`…`E4` — ver `docs/ROADMAP.md` → "Sobre a numeração".
 
-## [P0.8b] — camada BFT, evidência e governança persistente (versão atual)
+## [P0.8c] — votos assinados, anti-entropia e sincronização NCAP (versão atual)
+
+Integra no repositório os pacotes `ncap-p1.4` … `ncap-p1.8` do ramo paralelo do
+autor e fecha a pendência nº 3 do diário de desenvolvimento.
+
+### Adicionado
+- `joint_vote.py`: envelope `JOINT_CONFIG_VOTE` **assinado com Ed25519** e
+  validado no receptor (`verify_replica_envelope` + checagem de assinador).
+  **Fecha a pendência nº 3** no caminho de reconfiguração.
+- `JointConsensusManager.vote()` agora **lança** `"unsigned vote disabled"` — o
+  caminho sem assinatura foi removido; só `submit_local_vote` e
+  `ingest_vote_envelope` funcionam.
+- Tabela `joint_signed_votes`: guarda o envelope original de cada voto
+  (`PRIMARY KEY(action_id, electorate, member_id)`), com `ON CONFLICT DO NOTHING`
+  para retransmissão idempotente.
+- `anti_entropy.py`: comparação por `message_id`, transferência mínima,
+  divergência da política candidata detectada **antes** do commit, ação
+  desconhecida nunca criada implicitamente, idempotência, ordenação
+  determinística e proteção contra loop.
+- `anti_entropy_ncap.py`: mensagens `JOINT_SYNC_SUMMARY`, `JOINT_SYNC_REQUEST` e
+  `JOINT_SYNC_RESPONSE`, correlação ponta a ponta, **todas assinadas e
+  verificadas**, import idempotente, sessão de alto nível e sincronismo
+  bilateral.
+- **Paginação** com limites de lote, ordem determinística, vínculo ao pedido
+  original, agrupamento por ação e import idempotente entre páginas.
+- **Cursor opaco assinado (Ed25519)** no lugar do deslocamento numérico: embute
+  snapshot congelado, digest SHA-256, `offset`, `batch_size` imutável,
+  `expires_at` (5 min), `request_message_id`, `correlation_id` e `signer_id`.
+- Docs `ANTI_ENTROPIA_RECONFIGURACAO.md`, `RESTAURACAO_VOTOS_CONJUNTOS_NCAP.md`,
+  `RESUMOS_ANTI_ENTROPIA_NCAP.md`.
+
+### Renumeração do roadmap
+As próximas rodadas mudaram de série para **não colidir com o ramo paralelo**,
+que numerou suas próprias rodadas `P0.9`, `P1.0`, `P1.1` … `P1.8`:
+
+| Antes | Agora | Fase | Tema |
+|---|---|---|---|
+| P0.9 | **E1** | P0 — infraestrutura | Transporte real (mDNS + MQTT) |
+| P1.0 | **E2** | P1 — experimento | Escalabilidade e métricas |
+| P1.1 | **E3** | P1 — experimento | Aprendizado distribuído |
+| P2.0 | **E4** | P2 — hardware | C++/Rust + ESP32 |
+
+53 rótulos renumerados em 7 documentos. A série **concluída** (`P0` … `P0.8c`)
+ficou intacta, por ser imutável (tags publicadas). Convenciona-se que
+`P0.x`/`P1.x` sem qualificador são do **repositório**; os do ramo paralelo são
+citados como *"ramo P1.8"*. `CONSENSO_BIZANTINO_E_DNA.md` conserva os rótulos
+originais do ramo.
+
+### Resolução de conflitos do merge
+- `governance_persistence.py` e `joint_consensus.py`: substituídos pelos do ramo
+  + rename `MembershipPolicy` → `GovernancePolicy` reaplicado (6× em cada).
+- `policy_to_dict`/`policy_from_dict` e `_member_to_dict`/`_member_from_dict`:
+  campos `signer_id`, `signature` e `previous_public_key` **reaplicados** (o
+  replace os teria apagado).
+- `protocol.py`: +4 tipos de mensagem (aditivo).
+- `__init__.py`: exportações do ramo somadas às minhas.
+- `governance.py`, `persistence.py`, `organism.py`, `byzantine.py`, `dna.py`:
+  **mantidos os do repositório** — inalterados no ramo desde o P1.3.
+- `experiments/joint_reconfiguration.py` reescrito para a nova API e com
+  `conn.close()` em `finally` (evita `PermissionError` no Windows).
+
+### Validação
+- **186 testes** aprovados (163 → 186); nenhum teste anterior quebrado.
+- **14 experimentos** com exit 0; demo `python -m ncap_p0` com exit 0.
+- Restrição do autor preservada: nenhuma chamada a `synchronize()` no núcleo.
+
+### Dívida técnica aberta
+- O cursor embute a lista inteira de `message_id` e cresce linearmente; emitir
+  `snapshot_id` curto com o snapshot no SQLite.
+- **O cursor não é vinculado ao solicitante** — antes de ligar à rede em E1,
+  incluir o `replica_id` de quem pediu, senão token capturado é reproduzível
+  durante 5 min.
+- `GovernanceEngine.confirm()` continua aceitando `member_id` em string (a
+  exigência de assinatura vale só no caminho de reconfiguração conjunta).
+- `OrganismDNA.append()` não revalida assinaturas de certificados.
+- Anti-entropia **explícita**; periodicidade/em fundo segue proibida (§D).
+
+## [P0.8b] — camada BFT, evidência e governança persistente
 
 Integra no repositório o ramo de consenso bizantino desenvolvido
 paralelamente pelo autor (pacotes `ncap-p0.8` … `ncap-p1.3`) e fecha duas
@@ -71,7 +149,7 @@ pendências por ele próprio registradas no diário de desenvolvimento.
 - `OrganismDNA.append()` não revalida as assinaturas dos certificados.
 - Experimentos com `uuid4()` no `proposal_id` não são reprodutíveis byte a
   byte entre execuções.
-- Consenso ainda em processo único; a validação em rede real é a P0.9.
+- Consenso ainda em processo único; a validação em rede real é a E1.
 
 ## [P0.8] — governança de eventos, membros e chaves
 
@@ -96,9 +174,9 @@ pendências por ele próprio registradas no diário de desenvolvimento.
 - Experimentos `python -m experiments.governance_lifecycle` e `python -m experiments.organism_registry`.
 
 ### Não implementado nesta rodada
-- Rotação de chave com sobreposição de duas chaves válidas: adiada para a P0.9
-  (a sobreposição só é mensurável com mensagens em trânsito entre processos). A
-  revogação está entregue. **→ Resolvido na P0.8b** (`rotate_key(overlap_seconds=...)`).
+- Rotação de chave com sobreposição de duas chaves válidas: adiada na P0.8 (a
+  revogação já estava entregue). **→ Resolvido na P0.8b**
+  (`rotate_key(overlap_seconds=...)`), antes mesmo da E1.
 
 ## [P0.7] — identidade, causalidade e confirmação distribuída
 
