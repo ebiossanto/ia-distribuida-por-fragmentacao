@@ -27,6 +27,7 @@ A pergunta científica central é:
 | **P0.6** | Persistência SQLite transacional, padrão **outbox**, eventos `REGISTRY_EVENT` autenticados | 31 |
 | **P0.7** | Identidade **Ed25519** por réplica, relógio de **Lamport**, **confirmação distribuída** com quorum | 41 |
 | **P0.8** | **Governança**: política de membros versionada e assinada, estados `PENDING/CONFIRMED/REJECTED/EXPIRED`, quorum por tipo de evento e **tranca estrutural** (divisão/fusão/substituição só valem com quorum) | **94** |
+| **P0.8b** | **Camada BFT**: comitê regional `2f+1`, DNA constitucional encadeado, mudança de visão, prova de equivocação persistente, governança com journal SQLite, **reconfiguração conjunta**, assinatura de cada versão da política e **rotação de chave com sobreposição** | **163** |
 
 Hierarquia atualmente sustentada pelo código:
 
@@ -39,7 +40,11 @@ Células
                           └─► Eventos autenticados + outbox
                                 └─► Identidade Ed25519 + relógio lógico
                                       └─► Confirmação distribuída (quorum)
-                                        └─► Governança: membros, estados e tranca
+                                            └─► Governança: membros, estados e tranca
+                                                  └─► Camada BFT regional + DNA
+                                                        └─► Evidência persistente
+                                                              └─► Governança transacional
+                                                                    + reconfiguração conjunta
 ```
 
 ---
@@ -52,7 +57,7 @@ Requisitos: **Python 3.10+** (testado em 3.12).
 # 1. dependência criptográfica
 python -m pip install -r requirements.txt
 
-# 2. suíte de testes (94 testes)
+# 2. suíte de testes (163 testes)
 python -m unittest discover -s tests -v
 
 # 3. demonstração principal
@@ -68,10 +73,22 @@ python -m experiments.organism_registry        # registro replicado + gossip
 python -m experiments.persistent_registry      # SQLite, outbox, reinício
 python -m experiments.distributed_confirmation # Ed25519 + Lamport + quorum
 python -m experiments.governance_lifecycle     # política, quorum e tranca (P0.8)
+python -m experiments.regional_bft_dna         # comitê regional BFT + DNA (P0.8b)
+python -m experiments.view_change              # líder bizantino + mudança de visão
+python -m experiments.equivocation_proof       # prova criptográfica de equivocação
+python -m experiments.persistent_evidence      # evidência persistente + restart
+python -m experiments.governance_partition     # partição bloqueia quorum (P0.8b)
+python -m experiments.joint_reconfiguration    # reconfiguração conjunta
 ```
 
-Todos os experimentos são **determinísticos com semente fixa** e emitem JSON na saída,
-o que permite comparar execuções e regressões.
+Os experimentos das rodadas **P0 a P0.8** são **determinísticos com semente
+fixa**, o que permite comparar execuções e regressões byte a byte.
+
+> **Ressalva (P0.8b):** os experimentos de BFT usam `uuid4()` no `proposal_id`,
+> que entra nos digests. A **estrutura** da saída é estável e cada execução é
+> internamente consistente, mas valores como `proof_digest` e `dna_head` mudam
+> a cada rodada. Corrigir isso está registrado como dívida técnica no
+> CHANGELOG.
 
 ### Opcional — validação pelo JSON Schema completo
 
@@ -106,11 +123,13 @@ ia-distribuida-por-fragmentacao/
 │   ├── adaptation/               ← protocolo de adaptação ambiental
 │   ├── organization/             ← grupos, regiões, registro, identidade,
 │   │                               persistência, relógio lógico, envelopes,
-│   │                               política de membros e governança
+│   │                               política de membros e governança,
+│   │                               consenso BFT, DNA, evidência,
+│   │                               governança transacional e joint consensus
 │   └── channels/                 ← canais EXPERIMENTAIS (estego, ICMP, scan),
 │                                   sempre atrás de ChannelAuthorization
 │
-├── tests/                        ← 94 testes automatizados (unittest)
+├── tests/                        ← 163 testes automatizados (unittest)
 ├── experiments/                  ← demonstrações reproduzíveis
 ├── schemas/                      ← JSON Schema Draft 2020-12
 ├── examples/                     ← mensagens de exemplo
@@ -142,6 +161,9 @@ ia-distribuida-por-fragmentacao/
 | [`docs/REGISTRO_DO_ORGANISMO.md`](docs/REGISTRO_DO_ORGANISMO.md) | Especificação do registro replicado (P0.5) |
 | [`docs/IDENTIDADE_RELOGIOS_CONFIRMACAO.md`](docs/IDENTIDADE_RELOGIOS_CONFIRMACAO.md) | Identidade, causalidade e quorum (P0.7) |
 | [`docs/GOVERNANCIA_EVENTOS.md`](docs/GOVERNANCIA_EVENTOS.md) | Membros, estados de confirmação e tranca estrutural (P0.8) |
+| [`docs/CONSENSO_BIZANTINO_E_DNA.md`](docs/CONSENSO_BIZANTINO_E_DNA.md) | Consenso regional `2f+1`, certificados e DNA constitucional (P0.8b) |
+| [`docs/GOVERNANCA_MEMBROS_E_QUORUM.md`](docs/GOVERNANCA_MEMBROS_E_QUORUM.md) | Política versionada, quorum por evento e rotação de chaves (P0.8b) |
+| [`docs/PERSISTENCIA_GOVERNANCA_RECONFIGURACAO_CONJUNTA.md`](docs/PERSISTENCIA_GOVERNANCA_RECONFIGURACAO_CONJUNTA.md) | Journal transacional e reconfiguração conjunta (P0.8b) |
 | [`docs/CANAIS_EXPERIMENTAIS.md`](docs/CANAIS_EXPERIMENTAIS.md) | Esteganografia, ICMP e varredura explícita — uso restrito e auditado |
 
 ---

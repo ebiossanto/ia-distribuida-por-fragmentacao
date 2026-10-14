@@ -70,3 +70,35 @@ def validate_registry_confirmation_envelope(message: dict, trusted_identities: d
     if message["auth"]["replica_id"] != payload["confirmer_id"]:
         raise ValueError("confirmation signer mismatch")
     return payload
+
+
+EQUIVOCATION_PROOF_TYPE = "EQUIVOCATION_PROOF"
+
+
+def equivocation_proof_envelope(*, source: str, organism_id: str, proof,
+                                identity: ReplicaIdentity, now: datetime) -> dict:
+    payload = {
+        "organism_id": organism_id,
+        "proof": asdict(proof),
+        "proof_digest": proof.proof_digest,
+        "accused_id": proof.accused_id,
+        "scope_id": proof.scope_id,
+        "height": proof.height,
+        "round": proof.round,
+    }
+    src = source if source.startswith("cell-") else f"cell-{source}"
+    message = make_message(EQUIVOCATION_PROOF_TYPE, src, "*", payload, ttl_seconds=3600, now=now)
+    return identity.sign_envelope(message)
+
+
+def validate_equivocation_proof_envelope(message: dict, trusted_identities: dict[str, bytes],
+                                         now: datetime) -> dict:
+    payload = validate_signed_organizational_envelope(
+        message, trusted_identities, now, EQUIVOCATION_PROOF_TYPE
+    )
+    required = {"proof", "proof_digest", "accused_id", "scope_id", "height", "round"}
+    if not required.issubset(payload) or not isinstance(payload["proof"], dict):
+        raise ValueError("invalid equivocation proof payload")
+    if payload["proof"].get("proof_digest") != payload["proof_digest"]:
+        raise ValueError("proof digest mismatch in envelope")
+    return payload

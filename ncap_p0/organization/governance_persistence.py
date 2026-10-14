@@ -1,0 +1,255 @@
+from __future__ import annotations
+
+from dataclasses import asdict
+from datetime import datetime, timezone
+import json
+import sqlite3
+from typing import Dict
+
+from .governance import (
+    GovernedAction, GovernanceEngine, MemberRecord, MembershipLedger,
+    GovernancePolicy, iso,
+)
+
+
+def _member_to_dict(member: MemberRecord) -> dict:
+    value = asdict(member)
+    value["public_key"] = member.public_key.hex()
+    value["previous_public_key"] = (
+        member.previous_public_key.hex() if member.previous_public_key else None
+    )
+    return value
+
+
+def _member_from_dict(value: dict) -> MemberRecord:
+    raw = dict(value)
+    raw["public_key"] = bytes.fromhex(raw["public_key"])
+    previous = raw.get("previous_public_key")
+    raw["previous_public_key"] = bytes.fromhex(previous) if previous else None
+    return MemberRecord(**raw)
+
+
+def policy_to_dict(policy: GovernancePolicy) -> dict:
+    return {
+        "policy_id": policy.policy_id,
+        "version": policy.version,
+        "previous_digest": policy.previous_digest,
+        "members": {key: _member_to_dict(value) for key, value in policy.members.items()},
+        "quorum_by_event": dict(policy.quorum_by_event),
+        "effective_at": policy.effective_at,
+        "digest": policy.digest,
+        "signer_id": policy.signer_id,
+        "signature": policy.signature,
+    }
+
+
+def policy_from_dict(value: dict) -> GovernancePolicy:
+    return GovernancePolicy(
+        policy_id=value["policy_id"], version=value["version"],
+        previous_digest=value["previous_digest"],
+        members={key: _member_from_dict(member) for key, member in value["members"].items()},
+        quorum_by_event=value["quorum_by_event"], effective_at=value["effective_at"],
+        digest=value["digest"],
+        signer_id=value.get("signer_id", ""),
+        signature=value.get("signature", ""),
+    )
+
+
+def action_to_dict(action: GovernedAction) -> dict:
+    raw = asdict(action)
+    raw["confirmations"] = sorted(action.confirmations)
+    return raw
+
+
+def action_from_dict(value: dict) -> GovernedAction:
+    raw = dict(value)
+    raw["confirmations"] = set(raw["confirmations"])
+    return GovernedAction(**raw)
+
+
+class SQLiteGovernanceStore:
+    """Durable governance journal. Policy, action, votes and audit commit together."""
+
+    def __init__(self, connection: sqlite3.Connection) -> None:
+        self.connection = connection
+        self.connection.row_factory = sqlite3.Row
+        self._migrate()
+
+    def _migrate(self) -> None:
+        self.connection.executescript("""
+        CREATE TABLE IF NOT EXISTS membership_policies (
+            version INTEGER PRIMARY KEY,
+            policy_digest TEXT NOT NULL UNIQUE,
+            previous_digest TEXT NOT NULL,
+            policy_json TEXT NOT NULL,
+            state TEXT NOT NULL CHECK(state IN ('ACTIVE','SUPERSEDED','CANDIDATE')),
+            committed_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS governance_actions (
+            action_id TEXT PRIMARY KEY,
+            event_type TEXT NOT NULL,
+            policy_version INTEGER NOT NULL,
+            state TEXT NOT NULL CHECK(state IN ('PENDING','CONFIRMED','REJECTED','EXPIRED')),
+            action_json TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            FOREIGN KEY(policy_version) REFERENCES membership_policies(version)
+        );
+        CREATE TABLE IF NOT EXISTS governance_votes (
+            action_id TEXT NOT NULL,
+            electorate TEXT NOT NULL CHECK(electorate IN ('SINGLE','OLD','NEW')),
+            member_id TEXT NOT NULL,
+            voted_at TEXT NOT NULL,
+            PRIMARY KEY(action_id, electorate, member_id),
+            FOREIGN KEY(action_id) REFERENCES governance_actions(action_id) ON DELETE CASCADE
+        );
+        CREATE TABLE IF NOT EXISTS governance_audit (
+            sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+            event_type TEXT NOT NULL,
+            aggregate_id TEXT NOT NULL,
+            details_json TEXT NOT NULL,
+            occurred_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS joint_reconfigurations (
+            action_id TEXT PRIMARY KEY,
+            old_version INTEGER NOT NULL,
+            new_policy_json TEXT NOT NULL,
+            old_quorum INTEGER NOT NULL,
+            new_quorum INTEGER NOT NULL,
+            old_votes_json TEXT NOT NULL,
+            new_votes_json TEXT NOT NULL,
+            state TEXT NOT NULL CHECK(state IN ('PENDING','CONFIRMED','REJECTED','EXPIRED')),
+            FOREIGN KEY(action_id) REFERENCES governance_actions(action_id) ON DELETE CASCADE
+        );
+        """)
+        self.connection.commit()
+
+    def transactional(self, callback):
+        try:
+            self.connection.execute("BEGIN IMMEDIATE")
+            result = callback(self.connection)
+            self.connection.commit()
+            return result
+        except Exception:
+            self.connection.rollback()
+            raise
+
+    def save_genesis(self, policy: GovernancePolicy, now: datetime) -> None:
+        def operation(db):
+            db.execute(
+                "INSERT OR IGNORE INTO membership_policies VALUES(?, ?, ?, ?, 'ACTIVE', ?)",
+                (policy.version, policy.digest, policy.previous_digest,
+                 json.dumps(policy_to_dict(policy), sort_keys=True), iso(now)),
+            )
+        self.transactional(operation)
+
+    def save_action_and_vote(self, action: GovernedAction, member_id: str,
+                             electorate: str, now: datetime) -> None:
+        def operation(db):
+            db.execute(
+                """INSERT INTO governance_actions VALUES(?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(action_id) DO UPDATE SET state=excluded.state,
+                   action_json=excluded.action_json, updated_at=excluded.updated_at""",
+                (action.action_id, action.event_type, action.policy_version, action.state,
+                 json.dumps(action_to_dict(action), sort_keys=True), iso(now)),
+            )
+            db.execute(
+                "INSERT INTO governance_votes VALUES(?, ?, ?, ?) ON CONFLICT(action_id, electorate, member_id) DO NOTHING",
+                (action.action_id, electorate, member_id, iso(now)),
+            )
+            db.execute(
+                "INSERT INTO governance_audit(event_type, aggregate_id, details_json, occurred_at) VALUES(?, ?, ?, ?)",
+                ("GOVERNANCE_VOTE", action.action_id,
+                 json.dumps({"member_id": member_id, "electorate": electorate,
+                             "state": action.state}, sort_keys=True), iso(now)),
+            )
+        self.transactional(operation)
+
+    def save_action_state(self, action: GovernedAction, now: datetime) -> None:
+        def operation(db):
+            cursor = db.execute(
+                "UPDATE governance_actions SET state=?, action_json=?, updated_at=? WHERE action_id=?",
+                (action.state, json.dumps(action_to_dict(action), sort_keys=True),
+                 iso(now), action.action_id),
+            )
+            if cursor.rowcount != 1:
+                raise KeyError(action.action_id)
+            db.execute(
+                "INSERT INTO governance_audit(event_type, aggregate_id, details_json, occurred_at) VALUES(?, ?, ?, ?)",
+                (f"ACTION_{action.state}", action.action_id,
+                 json.dumps({"applied": action.applied}, sort_keys=True), iso(now)),
+            )
+        self.transactional(operation)
+
+    def commit_joint_policy(self, action: GovernedAction, policy: GovernancePolicy,
+                            old_votes: set[str], new_votes: set[str], now: datetime) -> None:
+        if action.state != "CONFIRMED":
+            raise ValueError("joint action is not confirmed")
+        def operation(db):
+            db.execute("UPDATE membership_policies SET state='SUPERSEDED' WHERE state='ACTIVE'")
+            db.execute(
+                "INSERT INTO membership_policies VALUES(?, ?, ?, ?, 'ACTIVE', ?)",
+                (policy.version, policy.digest, policy.previous_digest,
+                 json.dumps(policy_to_dict(policy), sort_keys=True), iso(now)),
+            )
+            db.execute(
+                "UPDATE governance_actions SET state='CONFIRMED', action_json=?, updated_at=? WHERE action_id=?",
+                (json.dumps(action_to_dict(action), sort_keys=True), iso(now), action.action_id),
+            )
+            db.execute(
+                "UPDATE joint_reconfigurations SET state='CONFIRMED', old_votes_json=?, new_votes_json=? WHERE action_id=?",
+                (json.dumps(sorted(old_votes)), json.dumps(sorted(new_votes)), action.action_id),
+            )
+            db.execute(
+                "INSERT INTO governance_audit(event_type, aggregate_id, details_json, occurred_at) VALUES('JOINT_RECONFIGURATION_COMMITTED', ?, ?, ?)",
+                (action.action_id, json.dumps({"new_version": policy.version,
+                                              "old_votes": sorted(old_votes),
+                                              "new_votes": sorted(new_votes)}, sort_keys=True), iso(now)),
+            )
+        self.transactional(operation)
+
+    def load(self) -> tuple[MembershipLedger | None, Dict[str, GovernedAction]]:
+        policies = [policy_from_dict(json.loads(row[0])) for row in self.connection.execute(
+            "SELECT policy_json FROM membership_policies ORDER BY version"
+        ).fetchall()]
+        ledger = None
+        if policies:
+            ledger = MembershipLedger(policies[0])
+            for policy in policies[1:]:
+                ledger.apply(policy)
+        actions = {
+            row["action_id"]: action_from_dict(json.loads(row["action_json"]))
+            for row in self.connection.execute("SELECT action_id, action_json FROM governance_actions")
+        }
+        return ledger, actions
+
+
+class PersistentGovernanceEngine(GovernanceEngine):
+    def __init__(self, membership: MembershipLedger, store: SQLiteGovernanceStore,
+                 now: datetime) -> None:
+        super().__init__(membership)
+        self.store = store
+        self.store.save_genesis(membership.current, now)
+        restored_ledger, restored_actions = store.load()
+        if restored_ledger is not None:
+            self.membership = restored_ledger
+        self.actions.update(restored_actions)
+
+    def propose(self, event_type, payload, proposer_id, now, ttl_seconds=60):
+        action = super().propose(event_type, payload, proposer_id, now, ttl_seconds)
+        self.store.save_action_and_vote(action, proposer_id, "SINGLE", now)
+        return action
+
+    def confirm(self, action_id, member_id, now):
+        action = super().confirm(action_id, member_id, now)
+        self.store.save_action_and_vote(action, member_id, "SINGLE", now)
+        return action
+
+    def reject(self, action_id, reason, now):
+        action = super().reject(action_id, reason, now)
+        self.store.save_action_state(action, now)
+        return action
+
+    def apply_once(self, action_id, callback, now=None):
+        result = super().apply_once(action_id, callback)
+        self.store.save_action_state(self.actions[action_id], now or datetime.now(timezone.utc))
+        return result

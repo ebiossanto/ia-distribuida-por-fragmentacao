@@ -2,7 +2,7 @@
 
 > Este é o documento de **orientação de evolução**. Diz o que fazer, em que ordem,
 > com qual entrega e como saber que cada rodada terminou.
-> Estado na entrada deste roadmap: **P0.8 concluída (94 testes verdes)**.
+> Estado na entrada deste roadmap: **P0.8b concluída (163 testes verdes)**.
 
 ---
 
@@ -58,6 +58,7 @@ Nenhum requer código novo. Todos exigem cerca de **1 sessão de trabalho**.
 | Ordem | Rodada | Tema | Esforço | Desbloqueia |
 |---|---|---|---|---|
 | ✔ | ~~**P0.8**~~ | ~~Governança de eventos e chaves~~ *(concluída 14/10/2026)* | 1 sessão | Mudanças estruturais seguras |
+| ✔ | ~~**P0.8b**~~ | ~~Camada BFT, evidência e governança persistente~~ *(concluída 14/10/2026)* | 1 sessão | Consenso regional e prova verificável |
 | 1 | **P0.9** | Transporte real (mDNS + MQTT) e mercado de tarefas | 2–3 sessões | Múltiplos processos / máquinas |
 | 2 | **P1.0** | Escalabilidade e métricas | 2 sessões | Evidência quantitativa |
 | 3 | **P1.1** | Aprendizado distribuído | 3 sessões | Resposta à hipótese |
@@ -87,11 +88,11 @@ pode ser considerada confiável.
 - [x] T3. **Quorum configurável por tipo de evento** — mapa
       `event_type → required_quorum` na política, limitado ao nº de membros
       ativos. *(concluído em 14/10/2026)*
-- [ ] T4. **Rotação e revogação de chaves** — revogação **entregue**
-      (`with_revoked`, elegibilidade imediata); a *rotação* com janela de
-      sobreposição de duas chaves válidas ficou para a P0.9, junto com o
-      transporte real — sem mensagens em trânsito entre processos, a
-      sobreposição não tem efeito mensurável.
+- [x] T4. **Rotação e revogação de chaves** — revogação **entregue** em 14/10
+      (`with_revoked`, elegibilidade imediata); rotação **entregue na P0.8b**
+      (`rotate_key(overlap_seconds=...)`), com janela durante a qual as duas
+      chaves são aceitas e expiração automática da antiga. *(concluído em
+      14/10/2026)*
 - [x] T5. **Tranca estrutural** — `REGION_SPLIT`, `REGION_MERGE` e
       `SUBSTITUTION_CREATED` só são **efetivados** após `confirmed == True`;
       até lá ficam `PENDING` e reversíveis. *(concluído em 14/10/2026)*
@@ -121,6 +122,106 @@ pode ser considerada confiável.
    `test_expired_change_is_never_applied`, `test_rejected_change_never_takes_effect`.
 
 **Riscos.** Escalar a matriz de testes; manter compatibilidade com o envelope 0.1.
+
+---
+
+### P0.8b — Camada BFT, evidência e governança persistente
+
+**Objetivo.** Integrar no repositório o ramo de consenso bizantino que o autor
+desenvolveu paralelamente (pacotes `ncap-p0.8` … `ncap-p1.3`) e fechar as duas
+pendências de segurança que ele próprio listou no diário de desenvolvimento:
+**assinar cada versão da política** e **rotação com sobreposição de chaves**.
+
+**Por quê.** Até aqui o organismo sabia *quem* podia votar (P0.8), mas não
+*como* votar de forma tolerante a falhas bizantinas, nem *provar* que um
+comportamento má ocorreu. A camada BFT dá o comitê regional; a evidência dá a
+prova; a governança persistente dá o journal transacional. Sem assinatura nas
+versões da política, o journal autenticava *sequência* mas não *autor*.
+
+**Origem do código.** Os módulos BFT/evidência/governança vieram do ramo
+paralelo do autor e foram **mergeados como aditivos** — medição contra o base
+P0.7: zero linhas removidas em `organism.py`, `byzantine.py`, `dna.py`,
+`persistence.py`, `event_envelope.py` e `__init__.py`. Onde os dois ramos
+conflitaram, prevaleceu a versão do repositório:
+
+| Conflito | Resolução |
+|---|---|
+| `MembershipPolicy` existe nos dois ramos | Ramo paralelo renomeado para **`GovernancePolicy`**; `MembershipPolicy` continua sendo a declaração assinada de réplicas do registro |
+| `registry_confirmation_envelope` | Mantida a versão do repo (aceita `CONFIRM` **e** `REJECT`) |
+| `protocol.MESSAGE_TYPES` | Aditivo: `+ EQUIVOCATION_PROOF` |
+| Tabelas SQLite | Disjuntas: repo (`confirmation_states`, `event_rejections`, `pending_changes`) + ramo (`byzantine_evidence`, `evidence_confirmations`) |
+
+**Tarefas**
+
+- [x] T1. **Comitê regional BFT** — `byzantine.py`: `f=⌊(n-1)/3⌋`,
+      `quorum=2f+1`, mínimo 4 e máximo 31 validadores, votos PREPARE/COMMIT
+      verificados um a um com Ed25519. *(concluído em 14/10/2026)*
+- [x] T2. **DNA do organismo** — `dna.py`: log constitucional encadeado que só
+      aceita mutações com certificados regionais de quorum. *(concluído em
+      14/10/2026)*
+- [x] T3. **Mudança de visão e equivocação** — `RegionalRoundManager` recupera
+      líder silencioso/inválido/equivocador; `EquivocationProof` reconstruível
+      e verificável por qualquer réplica. *(concluído em 14/10/2026)*
+- [x] T4. **Registro persistente de evidência** — `evidence.py` + tabela
+      `byzantine_evidence`: publica só prova válida, grava `REJECTED` com o
+      erro quando inválida, deduplica por digest, sobrevive a restart.
+      *(concluído em 14/10/2026)*
+- [x] T5. **Governança versionada e persistente** — `governance.py` +
+      `governance_persistence.py`: journal SQLite transacional, quorum por
+      tipo de evento, ciclo `PENDING/CONFIRMED/REJECTED/EXPIRED`, barreiras em
+      divisão/fusão/substituição. *(concluído em 14/10/2026)*
+- [x] T6. **Reconfiguração conjunta** — `joint_consensus.py`: configuração
+      antiga e candidata com eleitorados e quoruns **independentes**; só
+      `CONFIRMED` quando **ambas** atingem quorum. *(concluído em 14/10/2026)*
+- [x] T7. **Assinar cada versão da política** *(pendência nº 2 do diário)* —
+      `sign_policy` / `verify_policy_signature` (Ed25519 sobre o conteúdo +
+      digest da política); `MembershipLedger(trusted_keys=...)` recusa versão
+      não assinada ou forjada em `apply()`. *(concluído em 14/10/2026)*
+- [x] T8. **Rotação com sobreposição de duas chaves** *(pendência nº 7 do
+      diário, encerra a T4 da P0.8)* — `rotate_key(overlap_seconds=...)`
+      mantém a chave anterior aceita durante a janela de graça e a descarta
+      quando ela fecha. *(concluído em 14/10/2026)*
+
+**Entregáveis**
+`docs/CONSENSO_BIZANTINO_E_DNA.md` · `docs/GOVERNANCA_MEMBROS_E_QUORUM.md` ·
+`docs/PERSISTENCIA_GOVERNANCA_RECONFIGURACAO_CONJUNTA.md` ·
+`ncap_p0/organization/{byzantine,dna,evidence,governance,governance_persistence,joint_consensus}.py`
+· `tests/test_{byzantine_dna,view_change,equivocation_proof,evidence_registry,governance,governance_signing_and_rotation,joint_persistent_governance}.py`
+· `experiments/{regional_bft_dna,view_change,equivocation_proof,persistent_evidence,governance_partition,joint_reconfiguration}.py`
+· CHANGELOG, README, ROADMAP atualizados · tag `P0.8b`.
+
+**Critérios de aceite — todos cumpridos em 14/10/2026**
+1. Suíte verde com ≥ 140 testes → **163 testes** (94 → 163).
+2. Nenhum teste antigo quebrado pelo merge → os 94 da P0.8 seguem verdes.
+3. Versão de política sem assinatura é rejeitada em teste →
+   `test_unsigned_genesis_is_refused_when_keys_are_configured`,
+   `test_apply_rejects_unsigned_version`.
+4. Assinatura adulterada é rejeitada → `test_tampered_member_breaks_signature`,
+   `test_tampered_digest_breaks_signature`,
+   `test_signature_cannot_be_reassigned_to_another_signer`.
+5. Duas chaves válidas durante a janela e só a nova depois →
+   `test_both_keys_are_accepted_during_the_grace_window`,
+   `test_previous_key_expires_when_the_window_closes`.
+6. Reconfiguração conjunta não efetiva com um único quorum →
+   `test_old_quorum_alone_cannot_commit`,
+   `test_new_quorum_alone_cannot_commit`.
+7. Doze experimentos com exit 0; demo `python -m ncap_p0` com exit 0.
+
+**Dívida técnica registrada nesta rodada**
+- `GovernedAction.confirm()` aceita um `member_id` como **string**, sem prova
+  criptográfica de que aquele membro votou (pendência nº 3 do diário:
+  transportar propostas e votos pelo NCAP).
+- `commit()` do `JointConsensusManager` grava o SQLite **antes** de validar no
+  ledger em memória; os dois stores não compartilham transação.
+- `OrganismDNA.append()` confia nos certificados regionais por valor, sem
+  rever as assinaturas.
+- Experimentos com `uuid4()` no `proposal_id` **não são reprodutíveis byte a
+  byte** entre execuções (o `proof_digest` muda a cada rodada).
+- Consenso ainda em **processo único**: um processo assina em nome de todos os
+  validadores. A validação em rede real é a P0.9.
+
+**Riscos.** Renumerar o roadmap — o ramo paralelo numerou P0.8…P1.3 e criou
+quatro colisões com este roadmap (P0.8, P0.9, P1.0, P1.1).
 
 ---
 
