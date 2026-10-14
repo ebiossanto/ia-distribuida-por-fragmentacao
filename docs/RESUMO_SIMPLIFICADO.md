@@ -26,8 +26,8 @@ em um microcontrolador), e a inteligência útil vem da **conexão entre elas**.
 
 ## O que já está pronto (hoje)
 
-O trabalho já passou da fase de desenho: existe **código funcionando, com 94 testes
-automatizados aprovados** e experimentos reproduzíveis.
+O trabalho já passou da fase de desenho: existe **código funcionando, com 163 testes
+automatizados aprovados** e 12 experimentos reproduzíveis.
 
 1. **Célula mínima** — uma rede neural pequena (16→16→8) escrita em Python puro,
    com pesos previsíveis (mesma semente ⇒ mesmo resultado).
@@ -52,6 +52,17 @@ automatizados aprovados** e experimentos reproduzíveis.
     `REJEITADA`, `EXPIRADA`). Divisões, fusões e substituições ficam **retidas** até
     o quorum fechar: uma célula sozinha não reorganiza a rede. Quem é revogado perde
     o voto na hora.
+11. **Voto tolerante a falhas** — cada região tem um pequeno **comitê** de
+    validadores que vota em duas fases e só declara decisão com quorum `2f+1`
+    (com 4 validadores, 3 precisam concordar e 1 pode agir de má-fé). Se o
+    líder some ou mente, o grupo **troca de líder** e continua.
+12. **Prova de má-fé** — quando um líder manda duas versões diferentes da mesma
+    decisão, as duas propostas assinadas formam uma **prova** que qualquer um
+    pode conferir sozinho. A prova fica gravada em banco de dados e sobrevive a
+    reinícios; prova inválida é gravada como **rejeitada**, com o motivo.
+13. **Reorganização a quatro mãos** — mudar quem faz parte exige que **tanto o
+    conjunto antigo quanto o novo** atinjam quorum. Só um dos dois não muda
+    nada. Tudo é gravado numa transação única: ou muda inteiro, ou não muda.
 
 Também existem **ferramentas de laboratório** para medir transporte alternativo
 (esteganografia em PNG, ICMP entre dois hosts declarados, varredura explícita).
@@ -65,14 +76,16 @@ servem de evidência da hipótese.
   não imagens ou som.
 - Nenhuma aprendizagem distribuída: as células ainda **não aprendem juntas**.
 - Nenhuma rede real: tudo roda **num único processo**, sem rede, sem MQTT, sem internet.
+  O consenso BFT existe, mas **um processo sozinho assina em nome de todos os
+  validadores** — ainda não foi testado com atraso, perda ou falha real.
 - Nenhum hardware: nada foi para ESP32 ou outro microcontrolador.
-- Nenhum consenso bizantino: a confirmação mostra que réplicas **reconheceram um
-  evento**, não que o evento é verdadeiro.
+- O consenso **não é comprovado**: o código é um protótipo de laboratório, com
+  aviso explícito no cabeçalho, sem verificação formal.
 
 ## As próximas etapas (em ordem)
 
 1. **Sair do processo único** — descoberta em rede local (mDNS) e mensageria real
-   (MQTT 5) num laboratório controlado, mais rotação de chaves.
+   (MQTT 5) num laboratório controlado, levando os votos assinados pela rede.
 2. **Medir a escala** — 100, 1.000 e 10.000 células, com métricas de latência,
    memória, bytes e acurácia.
 3. **Fazer aprender junto** — treino local + agregação de atualizações, comparado

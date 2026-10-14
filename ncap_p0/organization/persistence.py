@@ -81,6 +81,30 @@ class SQLiteOrganismStore:
                 applied INTEGER NOT NULL DEFAULT 0 CHECK (applied IN (0, 1)),
                 decided_at TEXT
             );
+            CREATE TABLE IF NOT EXISTS byzantine_evidence (
+                proof_digest TEXT PRIMARY KEY,
+                organism_id TEXT NOT NULL,
+                scope_id TEXT NOT NULL,
+                height INTEGER NOT NULL,
+                round INTEGER NOT NULL,
+                accused_id TEXT NOT NULL,
+                reporter_id TEXT NOT NULL,
+                status TEXT NOT NULL CHECK(status IN ('OBSERVED','VERIFIED','REJECTED','CONFIRMED','ARCHIVED')),
+                first_seen_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                proof_json TEXT NOT NULL,
+                envelope_json TEXT NOT NULL,
+                verification_error TEXT
+            );
+            CREATE INDEX IF NOT EXISTS idx_evidence_accused ON byzantine_evidence(accused_id, status);
+            CREATE INDEX IF NOT EXISTS idx_evidence_slot ON byzantine_evidence(scope_id, height, round);
+            CREATE TABLE IF NOT EXISTS evidence_confirmations (
+                proof_digest TEXT NOT NULL,
+                confirmer_id TEXT NOT NULL,
+                confirmed_at TEXT NOT NULL,
+                PRIMARY KEY(proof_digest, confirmer_id),
+                FOREIGN KEY(proof_digest) REFERENCES byzantine_evidence(proof_digest) ON DELETE CASCADE
+            );
             """)
 
     @contextmanager
@@ -245,6 +269,67 @@ class SQLiteOrganismStore:
         ).fetchall()
         return [{"event_id": r[0], "change_kind": r[1], "payload": json.loads(r[2]), "deadline": r[3],
                  "state": r[4], "created_at": r[5], "applied": bool(r[6]), "decided_at": r[7]} for r in rows]
+
+    def save_evidence(self, *, organism_id: str, proof: dict, reporter_id: str,
+                      status: str, seen_at: str, envelope: dict,
+                      verification_error: str | None = None) -> bool:
+        digest_value = proof["proof_digest"]
+        with self.transaction() as db:
+            cursor = db.execute(
+                """INSERT OR IGNORE INTO byzantine_evidence(
+                    proof_digest, organism_id, scope_id, height, round, accused_id,
+                    reporter_id, status, first_seen_at, updated_at, proof_json,
+                    envelope_json, verification_error
+                ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (digest_value, organism_id, proof["scope_id"], proof["height"], proof["round"],
+                 proof["accused_id"], reporter_id, status, seen_at, seen_at,
+                 json.dumps(proof, sort_keys=True), json.dumps(envelope, sort_keys=True),
+                 verification_error),
+            )
+        return cursor.rowcount == 1
+
+    def update_evidence_status(self, proof_digest: str, status: str, updated_at: str,
+                               verification_error: str | None = None) -> None:
+        with self.transaction() as db:
+            cursor = db.execute(
+                "UPDATE byzantine_evidence SET status=?, updated_at=?, verification_error=? WHERE proof_digest=?",
+                (status, updated_at, verification_error, proof_digest),
+            )
+            if cursor.rowcount != 1:
+                raise KeyError(proof_digest)
+
+    def confirm_evidence(self, proof_digest: str, confirmer_id: str, confirmed_at: str) -> bool:
+        with self.transaction() as db:
+            cursor = db.execute(
+                "INSERT OR IGNORE INTO evidence_confirmations(proof_digest, confirmer_id, confirmed_at) VALUES(?, ?, ?)",
+                (proof_digest, confirmer_id, confirmed_at),
+            )
+        return cursor.rowcount == 1
+
+    def get_evidence(self, proof_digest: str) -> dict | None:
+        row = self.connection.execute(
+            "SELECT * FROM byzantine_evidence WHERE proof_digest=?", (proof_digest,)
+        ).fetchone()
+        if not row:
+            return None
+        result = dict(row)
+        result["proof"] = json.loads(result.pop("proof_json"))
+        result["envelope"] = json.loads(result.pop("envelope_json"))
+        result["confirmers"] = [r[0] for r in self.connection.execute(
+            "SELECT confirmer_id FROM evidence_confirmations WHERE proof_digest=? ORDER BY confirmer_id",
+            (proof_digest,),
+        ).fetchall()]
+        return result
+
+    def list_evidence(self, *, status: str | None = None, accused_id: str | None = None) -> list[dict]:
+        query = "SELECT proof_digest FROM byzantine_evidence WHERE 1=1"
+        args = []
+        if status is not None:
+            query += " AND status=?"; args.append(status)
+        if accused_id is not None:
+            query += " AND accused_id=?"; args.append(accused_id)
+        query += " ORDER BY first_seen_at, proof_digest"
+        return [self.get_evidence(row[0]) for row in self.connection.execute(query, args).fetchall()]
 
     def close(self) -> None:
         self.connection.close()

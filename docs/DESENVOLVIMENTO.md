@@ -72,7 +72,13 @@ transporte real ou por um núcleo embarcado sem reescrever o núcleo neural.
 | `ncap_p0/organization/persistence.py` | SQLite (WAL), `registry_state`, `registry_events`, `ncap_outbox`, `event_confirmations` |
 | `ncap_p0/organization/identity.py` | `ReplicaIdentity` Ed25519, `key_id`, confiança explícita |
 | `ncap_p0/organization/logical_clock.py` | Relógio de Lamport |
-| `ncap_p0/organization/event_envelope.py` | Envelope de evento/assinatura e validação no receptor |
+| `ncap_p0/organization/event_envelope.py` | Envelope de evento/assinatura e validação no receptor; envelope de evidência `EQUIVOCATION_PROOF` |
+| `ncap_p0/organization/byzantine.py` | Comitê regional BFT (`f=⌊(n-1)/3⌋`, quorum `2f+1`), propostas/votos assinados, certificados, mudança de visão, `EquivocationProof` |
+| `ncap_p0/organization/dna.py` | `OrganismDNA`: log constitucional encadeado por digest, só aceita mutações com certificados regionais |
+| `ncap_p0/organization/evidence.py` | `PersistentEvidenceRegistry`: publica/ingere/confirm evidência com verificação criptográfica e persistência |
+| `ncap_p0/organization/governance.py` | `GovernancePolicy` versionada **assinada** (D13), `MembershipLedger`, `GovernanceEngine`, quorum por evento, rotação com sobreposição (D14), `PartitionedVotingNetwork` |
+| `ncap_p0/organization/governance_persistence.py` | Journal SQLite transacional da governança (5 tabelas): políticas, ações, votos, auditoria, reconfigurações conjuntas |
+| `ncap_p0/organization/joint_consensus.py` | Reconfiguração conjunta: quorums independentes das configurações antiga e candidata |
 | `ncap_p0/channels/authorization.py` | `ChannelAuthorization` (operador, propósito, alcance, auditoria) — portão dos canais experimentais |
 | `ncap_p0/channels/steganography.py` | Embute/extrai envelope NCAP nos LSB de um PNG |
 | `ncap_p0/channels/png_lsb.py` | Codec PNG mínimo (biblioteca padrão) + leitura/escrita de LSB |
@@ -197,7 +203,7 @@ teste sem experimento, ou experimento sem doc, é rodada aberta.
 
 ```text
 HELLO  DESCRIBE  HEARTBEAT  TASK  RESULT  ACK  ERROR  GOODBYE
-REGISTRY_EVENT  REGISTRY_CONFIRMATION
+REGISTRY_EVENT  REGISTRY_CONFIRMATION  EQUIVOCATION_PROOF
 ```
 
 Adicionar tipo exige: constante em `MESSAGE_TYPES` → teste de rejeição de tipo
@@ -221,6 +227,10 @@ desconhecido → documentação → schema.
 | D10 | Nada de ocultação/auto-replicação **no núcleo** | Manter o projeto auditável e legítimo | Núcleo segue limpo; os canais experimentais são um pacote separado (D12) |
 | D11 | Mudança estrutural só com quorum (tranca) | Uma célula não decide sozinha dividir/fundir/substituir | Substituição nasce `PENDING`; `default_quorum=1` restaura o efeito imediato |
 | D12 | Esteganografia/ICMP/varredura como **ferramentas de laboratório** atrás de autorização explícita | Revisão de D10 pedida pelo autor em 14/10/2026 | `ncap_p0/channels/` com `ChannelAuthorization` auditável; nunca usado pelo núcleo nem como evidência da hipótese |
+| D13 | **Toda versão de política de governança é assinada com Ed25519** | O journal autentica *sequência* (encadeamento por digest), mas sem assinatura não autentica *autor* — qualquer código capaz de construir o objeto reencadeava a cadeia | `sign_policy` / `verify_policy_signature`; `MembershipLedger(trusted_keys=...)` recusa versão inválida em `apply()`. A exigência é **opt-in** para não quebrar quem só quer a cadeia |
+| D14 | **Rotação de chave com janela de sobreposição** (fecha a T4 da P0.8) | Trocar a chave de corta faz perder mensagens assinadas com a chave anterior ainda em trânsito | `rotate_key(overlap_seconds=...)` mantém as duas chaves válidas durante a graça e descarta a antiga quando ela fecha; `revoke()` limpa a sobreposição |
+| D15 | **`MembershipPolicy` e `GovernancePolicy` são conceitos distintos** | O ramo paralelo (P0.8b) trouxe um segundo `MembershipPolicy`, colidindo com o do registro | A do ramo foi renomeada para `GovernancePolicy` (era a nova); nenhum teste antigo foi tocado. Renomear a antiga teria quebrado `organism.py` e ~35 referências |
+| D16 | **Merge do ramo paralelo foi 100 % aditivo** | Os dois ramos partiram do mesmo base P0.7 | Medido antes de copiar: zero linhas removidas em `organism.py`, `byzantine.py`, `dna.py`. Onde divergiram (`registry_confirmation_envelope`, `persistence.py`, `__init__.py`) prevaleceu a versão do repositório |
 
 ---
 
@@ -257,9 +267,16 @@ Registrar aqui toda dívida identificada; zerar ou justificar a cada rodada.
 | Não há benchmark de desempenho | Não sabemos custo por inferência nem por evento | P1.0 |
 | Persistência sem modo em memória | Testes de organização dependem de arquivos temporários | P0.9 |
 | Sem cobertura de código medida | Não sabemos o que não está testado | P0.8 |
-| Identidade e chaves sem rotação/revogação | Chave comprometida exige reconfiguração manual | P0.8 |
+| Identidade e chaves sem rotação/revogação | ~~resolvido~~ — revogação (P0.8) e rotação com sobreposição (P0.8b) entregues | — |
 | Envelope sempre JSON | Pesado para ESP32 | P1.0/P2.0 |
 | README e docs dividem parte do conteúdo | Risco de divergência | contínuo |
+| Votos de `GovernedAction` são `member_id` em **string**, sem prova criptográfica | Um chamador malicioso vota por qualquer membro local | P0.9 |
+| `commit()` do `JointConsensusManager` grava o SQLite **antes** de validar no ledger em memória | Os dois stores podem divergir numa falha no meio | P0.9 |
+| `OrganismDNA.append()` confia nos certificados regionais **por valor**, sem rever as assinaturas | Certificado forjado seria aceito pelo log | P0.9 |
+| Experimentos de BFT usam `uuid4()` no `proposal_id` | `proof_digest`/`dna_head` mudam a cada execução — evidência não reproduzível byte a byte | P0.9 |
+| Consenso em **processo único** (um processo assina por todos os validadores) | Nada foi validado com latência, perda ou falha real | P0.9 |
+| `NewViewCertificate` não carrega assinaturas (só `voters`) | Terceiro não consegue verificar a troca de visão | P0.9 |
+| Roadmap com **4 colisões de numeração** (P0.8, P0.9, P1.0, P1.1) contra o ramo paralelo | Dois "P0.8" convivendo em documentação | próxima sessão |
 
 ---
 
@@ -281,4 +298,11 @@ python -m experiments.region_formation
 python -m experiments.organism_registry
 python -m experiments.persistent_registry
 python -m experiments.distributed_confirmation
+python -m experiments.governance_lifecycle
+python -m experiments.regional_bft_dna
+python -m experiments.view_change
+python -m experiments.equivocation_proof
+python -m experiments.persistent_evidence
+python -m experiments.governance_partition
+python -m experiments.joint_reconfiguration
 ```

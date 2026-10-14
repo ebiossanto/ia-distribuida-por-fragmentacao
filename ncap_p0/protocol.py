@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable
 from uuid import uuid4
 
-MESSAGE_TYPES = {"HELLO", "DESCRIBE", "HEARTBEAT", "TASK", "RESULT", "ACK", "ERROR", "GOODBYE", "REGISTRY_EVENT", "REGISTRY_CONFIRMATION"}
+MESSAGE_TYPES = {"HELLO", "DESCRIBE", "HEARTBEAT", "TASK", "RESULT", "ACK", "ERROR", "GOODBYE", "REGISTRY_EVENT", "REGISTRY_CONFIRMATION", "EQUIVOCATION_PROOF"}
 
 
 def utc_now() -> datetime:

@@ -64,3 +64,42 @@ __all__.extend([
 ])
 
 from .organism import PendingChange
+
+# --- Consenso bizantino, DNA, evidência e governança (ramo P0.8b-P1.3) ---
+from .byzantine import (
+    ConsensusPolicy, Proposal, Vote, QuorumCertificate, RegionalBFTCommittee,
+    ViewChangeVote, NewViewCertificate, ByzantineLeaderBehavior, RegionalRoundManager,
+    SignedProposal, EquivocationProof, sign_proposal, verify_signed_proposal,
+    build_equivocation_proof, verify_equivocation_proof,
+)
+from .dna import DNAEntry, OrganismDNA
+from .evidence import PersistentEvidenceRegistry, proof_from_dict
+from .event_envelope import equivocation_proof_envelope, validate_equivocation_proof_envelope
+
+# `GovernancePolicy` é a política de membros/quoruns de `governance.py`.
+# `MembershipPolicy` (importada acima, de `membership.py`) é a declaração
+# assinada de réplicas do registro — conceitos distintos com nomes distintos.
+from .governance import (
+    MemberRecord, GovernancePolicy, MembershipLedger, GovernedAction,
+    GovernanceEngine, PartitionedVotingNetwork,
+    policy_signing_bytes, sign_policy, verify_policy_signature,
+)
+from .governance_persistence import (
+    SQLiteGovernanceStore, PersistentGovernanceEngine, policy_to_dict, policy_from_dict,
+)
+from .joint_consensus import JointReconfiguration, JointConsensusManager
+
+__all__.extend([
+    "ConsensusPolicy", "Proposal", "Vote", "QuorumCertificate", "RegionalBFTCommittee",
+    "DNAEntry", "OrganismDNA",
+    "ViewChangeVote", "NewViewCertificate", "ByzantineLeaderBehavior", "RegionalRoundManager",
+    "SignedProposal", "EquivocationProof", "sign_proposal", "verify_signed_proposal",
+    "build_equivocation_proof", "verify_equivocation_proof",
+    "PersistentEvidenceRegistry", "proof_from_dict",
+    "equivocation_proof_envelope", "validate_equivocation_proof_envelope",
+    "MemberRecord", "GovernancePolicy", "MembershipLedger", "GovernedAction",
+    "GovernanceEngine", "PartitionedVotingNetwork",
+    "policy_signing_bytes", "sign_policy", "verify_policy_signature",
+    "SQLiteGovernanceStore", "PersistentGovernanceEngine", "policy_to_dict", "policy_from_dict",
+    "JointReconfiguration", "JointConsensusManager",
+])
