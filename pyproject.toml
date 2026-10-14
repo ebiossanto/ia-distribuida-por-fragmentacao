@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ncap-p0"
+version = "0.1.0"
+description = "Safe in-process simulator for distributed neural cells"
+requires-python = ">=3.10"
+dependencies = ["cryptography>=41"]
+
+[project.optional-dependencies]
+validation = ["jsonschema>=4.20"]
+
+[project.scripts]
+ncap-p0 = "ncap_p0.main:main"
+
+[tool.setuptools.packages.find]
+include = ["ncap_p0*"]

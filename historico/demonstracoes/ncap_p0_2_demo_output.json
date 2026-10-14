@@ -1,0 +1,1701 @@
+{
+  "correlation_id": "corr-3ae381de-6fcc-413a-9fe3-2666090dc220",
+  "result": [
+    -0.019938031245583097,
+    -0.019241912918125197
+  ],
+  "transport": {
+    "sent": 8,
+    "dropped": 0
+  },
+  "cells": {
+    "cell-client": {
+      "state": "READY",
+      "peers": 15,
+      "metrics": {
+        "messages_sent": 1,
+        "messages_received": 2,
+        "acks_received": 1,
+        "acks_sent": 1
+      },
+      "events": [
+        {
+          "event": "CELL_STARTED",
+          "cell_id": "cell-client",
+          "at": "2026-01-01T00:00:00+00:00"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-client",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-c"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-client",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-15"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-client",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-07"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-client",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-10"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-client",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-a"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-client",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-b"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-client",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-11"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-client",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-12"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-client",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-05"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-client",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-13"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-client",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-04"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-client",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-14"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-client",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-08"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-client",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-09"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-client",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-06"
+        },
+        {
+          "event": "RESULT_RECEIVED",
+          "cell_id": "cell-client",
+          "at": "2026-01-01T00:00:00.020000+00:00",
+          "correlation_id": "corr-3ae381de-6fcc-413a-9fe3-2666090dc220"
+        }
+      ]
+    },
+    "cell-a": {
+      "state": "READY",
+      "peers": 15,
+      "metrics": {
+        "messages_received": 2,
+        "acks_sent": 1,
+        "inferences": 1,
+        "messages_forwarded": 1
+      },
+      "events": [
+        {
+          "event": "CELL_STARTED",
+          "cell_id": "cell-a",
+          "at": "2026-01-01T00:00:00+00:00"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-a",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-c"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-a",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-client"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-a",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-15"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-a",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-07"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-a",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-10"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-a",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-b"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-a",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-11"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-a",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-12"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-a",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-05"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-a",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-13"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-a",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-04"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-a",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-14"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-a",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-08"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-a",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-09"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-a",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-06"
+        },
+        {
+          "event": "INFERENCE_COMPLETED",
+          "cell_id": "cell-a",
+          "at": "2026-01-01T00:00:00.005000+00:00",
+          "correlation_id": "corr-3ae381de-6fcc-413a-9fe3-2666090dc220"
+        },
+        {
+          "event": "MESSAGE_FORWARDED",
+          "cell_id": "cell-a",
+          "at": "2026-01-01T00:00:00.005000+00:00",
+          "destination": "cell-b"
+        }
+      ]
+    },
+    "cell-b": {
+      "state": "READY",
+      "peers": 15,
+      "metrics": {
+        "messages_received": 2,
+        "acks_sent": 1,
+        "inferences": 1,
+        "messages_forwarded": 1
+      },
+      "events": [
+        {
+          "event": "CELL_STARTED",
+          "cell_id": "cell-b",
+          "at": "2026-01-01T00:00:00+00:00"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-b",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-c"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-b",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-client"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-b",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-15"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-b",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-07"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-b",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-10"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-b",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-a"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-b",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-11"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-b",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-12"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-b",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-05"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-b",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-13"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-b",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-04"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-b",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-14"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-b",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-08"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-b",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-09"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-b",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-06"
+        },
+        {
+          "event": "INFERENCE_COMPLETED",
+          "cell_id": "cell-b",
+          "at": "2026-01-01T00:00:00.010000+00:00",
+          "correlation_id": "corr-3ae381de-6fcc-413a-9fe3-2666090dc220"
+        },
+        {
+          "event": "MESSAGE_FORWARDED",
+          "cell_id": "cell-b",
+          "at": "2026-01-01T00:00:00.010000+00:00",
+          "destination": "cell-c"
+        }
+      ]
+    },
+    "cell-c": {
+      "state": "READY",
+      "peers": 15,
+      "metrics": {
+        "messages_received": 2,
+        "acks_sent": 1,
+        "inferences": 1,
+        "messages_sent": 1
+      },
+      "events": [
+        {
+          "event": "CELL_STARTED",
+          "cell_id": "cell-c",
+          "at": "2026-01-01T00:00:00+00:00"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-c",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-client"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-c",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-15"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-c",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-07"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-c",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-10"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-c",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-a"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-c",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-b"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-c",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-11"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-c",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-12"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-c",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-05"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-c",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-13"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-c",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-04"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-c",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-14"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-c",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-08"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-c",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-09"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-c",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-06"
+        },
+        {
+          "event": "INFERENCE_COMPLETED",
+          "cell_id": "cell-c",
+          "at": "2026-01-01T00:00:00.015000+00:00",
+          "correlation_id": "corr-3ae381de-6fcc-413a-9fe3-2666090dc220"
+        }
+      ]
+    },
+    "cell-spare-04": {
+      "state": "READY",
+      "peers": 15,
+      "metrics": {},
+      "events": [
+        {
+          "event": "CELL_STARTED",
+          "cell_id": "cell-spare-04",
+          "at": "2026-01-01T00:00:00+00:00"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-04",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-c"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-04",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-client"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-04",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-15"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-04",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-07"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-04",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-10"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-04",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-a"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-04",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-b"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-04",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-11"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-04",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-12"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-04",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-05"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-04",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-13"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-04",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-14"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-04",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-08"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-04",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-09"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-04",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-06"
+        }
+      ]
+    },
+    "cell-spare-05": {
+      "state": "READY",
+      "peers": 15,
+      "metrics": {},
+      "events": [
+        {
+          "event": "CELL_STARTED",
+          "cell_id": "cell-spare-05",
+          "at": "2026-01-01T00:00:00+00:00"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-05",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-c"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-05",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-client"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-05",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-15"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-05",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-07"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-05",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-10"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-05",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-a"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-05",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-b"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-05",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-11"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-05",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-12"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-05",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-13"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-05",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-04"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-05",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-14"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-05",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-08"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-05",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-09"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-05",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-06"
+        }
+      ]
+    },
+    "cell-spare-06": {
+      "state": "READY",
+      "peers": 15,
+      "metrics": {},
+      "events": [
+        {
+          "event": "CELL_STARTED",
+          "cell_id": "cell-spare-06",
+          "at": "2026-01-01T00:00:00+00:00"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-06",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-c"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-06",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-client"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-06",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-15"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-06",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-07"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-06",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-10"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-06",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-a"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-06",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-b"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-06",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-11"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-06",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-12"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-06",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-05"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-06",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-13"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-06",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-04"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-06",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-14"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-06",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-08"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-06",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-09"
+        }
+      ]
+    },
+    "cell-spare-07": {
+      "state": "READY",
+      "peers": 15,
+      "metrics": {},
+      "events": [
+        {
+          "event": "CELL_STARTED",
+          "cell_id": "cell-spare-07",
+          "at": "2026-01-01T00:00:00+00:00"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-07",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-c"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-07",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-client"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-07",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-15"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-07",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-10"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-07",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-a"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-07",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-b"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-07",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-11"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-07",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-12"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-07",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-05"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-07",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-13"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-07",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-04"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-07",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-14"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-07",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-08"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-07",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-09"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-07",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-06"
+        }
+      ]
+    },
+    "cell-spare-08": {
+      "state": "READY",
+      "peers": 15,
+      "metrics": {},
+      "events": [
+        {
+          "event": "CELL_STARTED",
+          "cell_id": "cell-spare-08",
+          "at": "2026-01-01T00:00:00+00:00"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-08",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-c"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-08",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-client"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-08",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-15"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-08",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-07"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-08",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-10"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-08",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-a"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-08",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-b"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-08",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-11"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-08",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-12"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-08",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-05"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-08",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-13"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-08",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-04"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-08",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-14"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-08",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-09"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-08",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-06"
+        }
+      ]
+    },
+    "cell-spare-09": {
+      "state": "READY",
+      "peers": 15,
+      "metrics": {},
+      "events": [
+        {
+          "event": "CELL_STARTED",
+          "cell_id": "cell-spare-09",
+          "at": "2026-01-01T00:00:00+00:00"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-09",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-c"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-09",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-client"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-09",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-15"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-09",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-07"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-09",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-10"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-09",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-a"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-09",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-b"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-09",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-11"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-09",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-12"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-09",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-05"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-09",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-13"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-09",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-04"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-09",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-14"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-09",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-08"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-09",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-06"
+        }
+      ]
+    },
+    "cell-spare-10": {
+      "state": "READY",
+      "peers": 15,
+      "metrics": {},
+      "events": [
+        {
+          "event": "CELL_STARTED",
+          "cell_id": "cell-spare-10",
+          "at": "2026-01-01T00:00:00+00:00"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-10",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-c"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-10",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-client"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-10",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-15"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-10",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-07"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-10",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-a"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-10",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-b"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-10",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-11"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-10",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-12"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-10",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-05"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-10",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-13"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-10",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-04"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-10",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-14"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-10",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-08"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-10",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-09"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-10",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-06"
+        }
+      ]
+    },
+    "cell-spare-11": {
+      "state": "READY",
+      "peers": 15,
+      "metrics": {},
+      "events": [
+        {
+          "event": "CELL_STARTED",
+          "cell_id": "cell-spare-11",
+          "at": "2026-01-01T00:00:00+00:00"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-11",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-c"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-11",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-client"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-11",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-15"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-11",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-07"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-11",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-10"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-11",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-a"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-11",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-b"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-11",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-12"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-11",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-05"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-11",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-13"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-11",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-04"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-11",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-14"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-11",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-08"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-11",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-09"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-11",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-06"
+        }
+      ]
+    },
+    "cell-spare-12": {
+      "state": "READY",
+      "peers": 15,
+      "metrics": {},
+      "events": [
+        {
+          "event": "CELL_STARTED",
+          "cell_id": "cell-spare-12",
+          "at": "2026-01-01T00:00:00+00:00"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-12",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-c"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-12",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-client"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-12",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-15"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-12",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-07"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-12",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-10"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-12",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-a"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-12",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-b"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-12",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-11"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-12",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-13"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-12",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-05"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-12",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-04"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-12",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-14"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-12",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-08"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-12",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-09"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-12",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-06"
+        }
+      ]
+    },
+    "cell-spare-13": {
+      "state": "READY",
+      "peers": 15,
+      "metrics": {},
+      "events": [
+        {
+          "event": "CELL_STARTED",
+          "cell_id": "cell-spare-13",
+          "at": "2026-01-01T00:00:00+00:00"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-13",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-c"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-13",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-client"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-13",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-15"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-13",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-07"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-13",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-10"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-13",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-a"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-13",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-b"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-13",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-11"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-13",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-12"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-13",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-05"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-13",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-04"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-13",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-14"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-13",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-08"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-13",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-09"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-13",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-06"
+        }
+      ]
+    },
+    "cell-spare-14": {
+      "state": "READY",
+      "peers": 15,
+      "metrics": {},
+      "events": [
+        {
+          "event": "CELL_STARTED",
+          "cell_id": "cell-spare-14",
+          "at": "2026-01-01T00:00:00+00:00"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-14",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-c"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-14",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-client"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-14",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-15"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-14",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-07"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-14",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-10"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-14",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-a"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-14",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-b"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-14",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-11"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-14",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-12"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-14",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-05"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-14",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-13"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-14",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-04"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-14",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-08"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-14",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-09"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-14",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-06"
+        }
+      ]
+    },
+    "cell-spare-15": {
+      "state": "READY",
+      "peers": 15,
+      "metrics": {},
+      "events": [
+        {
+          "event": "CELL_STARTED",
+          "cell_id": "cell-spare-15",
+          "at": "2026-01-01T00:00:00+00:00"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-15",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-c"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-15",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-client"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-15",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-07"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-15",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-10"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-15",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-a"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-15",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-b"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-15",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-11"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-15",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-12"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-15",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-05"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-15",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-13"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-15",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-04"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-15",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-14"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-15",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-08"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-15",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-09"
+        },
+        {
+          "event": "PEER_DISCOVERED",
+          "cell_id": "cell-spare-15",
+          "at": "2026-01-01T00:00:00+00:00",
+          "peer_id": "cell-spare-06"
+        }
+      ]
+    }
+  }
+}

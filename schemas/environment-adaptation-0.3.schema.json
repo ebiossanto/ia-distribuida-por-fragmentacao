@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/ncap/0.3/environment-adaptation.schema.json",
+  "title": "NCAP Environmental Adaptation Message",
+  "type": "object",
+  "required": ["adaptation_id", "phase", "scope_id", "evidence", "policy", "changes"],
+  "additionalProperties": false,
+  "properties": {
+    "adaptation_id": {"type": "string"},
+    "phase": {"enum": ["OBSERVE", "SUMMARIZE", "PROPOSE", "VALIDATE", "COMMIT", "ROLLBACK", "STABILIZE"]},
+    "scope_id": {"type": "string"},
+    "evidence": {"type": "object"},
+    "policy": {"type": "object"},
+    "changes": {"type": "array", "items": {"type": "object"}},
+    "validation_score": {"type": "number", "minimum": 0, "maximum": 1},
+    "previous_version": {"type": "integer", "minimum": 0},
+    "proposed_version": {"type": "integer", "minimum": 1}
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "restored": true,
+  "map_version": "c3e0023bc194bdd24e04134c5418fc8bf67679efc950786253bd991b4ed37c81",
+  "regions": [
+    "region-vision"
+  ],
+  "event_type": "REGISTRY_EVENT",
+  "outbox_pending": 1
+}

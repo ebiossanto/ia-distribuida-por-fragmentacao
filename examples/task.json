@@ -1,0 +1,48 @@
+{
+  "version": "0.1",
+  "message_id": "msg-example-001",
+  "message_type": "TASK",
+  "source": "cell-client",
+  "destination": "cell-a",
+  "created_at": "2026-10-13T23:00:00Z",
+  "expires_at": "2026-10-13T23:00:10Z",
+  "hop_count": 0,
+  "max_hops": 8,
+  "correlation_id": "task-example-001",
+  "content_type": "application/vnd.ncap.vector+json",
+  "payload": {
+    "operation": "vector.transform",
+    "shape": [
+      16
+    ],
+    "values": [
+      0.1,
+      0.2,
+      0.3,
+      0.4,
+      0.5,
+      0.6,
+      0.7,
+      0.8,
+      0.9,
+      1.0,
+      0.0,
+      -0.1,
+      -0.2,
+      -0.3,
+      -0.4,
+      -0.5
+    ],
+    "route": [
+      "cell-b",
+      "cell-c"
+    ],
+    "priority": 5,
+    "trace": true
+  },
+  "auth": {
+    "algorithm": "HMAC-SHA256",
+    "key_id": "lab-key-1",
+    "signature": "795d1dd10d6ec2f042ba6df2ca96e12ea8a1761431cf3c918497885e59896585"
+  }
+}

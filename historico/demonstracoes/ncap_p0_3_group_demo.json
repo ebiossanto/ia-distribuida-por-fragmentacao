@@ -1,0 +1,133 @@
+{
+  "cells": 32,
+  "groups": [
+    {
+      "group_id": "group-001",
+      "member_ids": [
+        "cell-024",
+        "cell-025",
+        "cell-026",
+        "cell-027",
+        "cell-028",
+        "cell-029",
+        "cell-030",
+        "cell-031"
+      ],
+      "primary_domain": "audio",
+      "competence": {
+        "audio": 0.3502877450903538,
+        "logic": 0.3173898803370178,
+        "spatial": 0.3236813158952914,
+        "vision": 0.34537167700423127
+      },
+      "redundancy": {
+        "audio": 2,
+        "logic": 2,
+        "spatial": 2,
+        "vision": 2
+      },
+      "locations": [
+        "node-3"
+      ],
+      "cohesion": 0.6345656977581855,
+      "resource_capacity": 0.396675020100422,
+      "state": "ACTIVE"
+    },
+    {
+      "group_id": "group-002",
+      "member_ids": [
+        "cell-000",
+        "cell-001",
+        "cell-002",
+        "cell-003",
+        "cell-004",
+        "cell-005",
+        "cell-006",
+        "cell-007"
+      ],
+      "primary_domain": "audio",
+      "competence": {
+        "audio": 0.3449724869494019,
+        "logic": 0.31652976068611277,
+        "spatial": 0.3365348467049038,
+        "vision": 0.3369308903298676
+      },
+      "redundancy": {
+        "audio": 2,
+        "logic": 2,
+        "spatial": 2,
+        "vision": 2
+      },
+      "locations": [
+        "node-0"
+      ],
+      "cohesion": 0.6362389099762169,
+      "resource_capacity": 0.41970281411635063,
+      "state": "ACTIVE"
+    },
+    {
+      "group_id": "group-003",
+      "member_ids": [
+        "cell-008",
+        "cell-009",
+        "cell-010",
+        "cell-011",
+        "cell-012",
+        "cell-013",
+        "cell-014",
+        "cell-015"
+      ],
+      "primary_domain": "logic",
+      "competence": {
+        "audio": 0.29890407967975147,
+        "logic": 0.370220243176409,
+        "spatial": 0.34999823079906317,
+        "vision": 0.30171549482362403
+      },
+      "redundancy": {
+        "audio": 2,
+        "logic": 2,
+        "spatial": 2,
+        "vision": 2
+      },
+      "locations": [
+        "node-1"
+      ],
+      "cohesion": 0.662268619748405,
+      "resource_capacity": 0.43233795261084157,
+      "state": "ACTIVE"
+    },
+    {
+      "group_id": "group-004",
+      "member_ids": [
+        "cell-016",
+        "cell-017",
+        "cell-018",
+        "cell-019",
+        "cell-020",
+        "cell-021",
+        "cell-022",
+        "cell-023"
+      ],
+      "primary_domain": "audio",
+      "competence": {
+        "audio": 0.3685050765745946,
+        "logic": 0.32311728229647646,
+        "spatial": 0.30630944788188214,
+        "vision": 0.3567133577844432
+      },
+      "redundancy": {
+        "audio": 2,
+        "logic": 2,
+        "spatial": 2,
+        "vision": 2
+      },
+      "locations": [
+        "node-2"
+      ],
+      "cohesion": 0.6478398258648391,
+      "resource_capacity": 0.35436375101488643,
+      "state": "ACTIVE"
+    }
+  ]
+}

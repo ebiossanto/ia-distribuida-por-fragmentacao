@@ -1,0 +1,25 @@
+{
+  "event_id": "event-2ecc100d-0870-4f8f-a59f-b9e16adf683f",
+  "event_clock": 1,
+  "replica_clocks": {
+    "replica-a": 5,
+    "replica-b": 3,
+    "replica-c": 3
+  },
+  "identity_fingerprints": {
+    "replica-a": "ed25519:replica-a:dcc836b7bc65e92de83ac368",
+    "replica-b": "ed25519:replica-b:a93e348c677ea3afa170db01",
+    "replica-c": "ed25519:replica-c:e58f923207021a72e9dc8197"
+  },
+  "confirmation": {
+    "event_id": "event-2ecc100d-0870-4f8f-a59f-b9e16adf683f",
+    "confirmers": [
+      "replica-a",
+      "replica-b",
+      "replica-c"
+    ],
+    "count": 3,
+    "quorum": 3,
+    "confirmed": true
+  }
+}

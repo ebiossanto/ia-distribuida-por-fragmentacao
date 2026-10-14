@@ -1,0 +1,269 @@
+# Documento de desenvolvimento
+
+> Público: quem vai **escrever, revisar ou manter código** neste repositório.
+> Leia junto com `ROADMAP.md` (o que fazer) e `CONTINUIDADE.md` (de onde continuar).
+
+---
+
+## 1. O que é este software
+
+O `ncap_p0` é um **simulador controlado, determinístico e executado em um único
+processo** para pesquisar redes neurais fragmentadas. Não instala, não replica, não
+oculta e não persiste células em outras máquinas. Toda célula é criada
+explicitamente pelo experimento.
+
+Ele existe para responder perguntas mensuráveis — não para rodar em produção.
+
+---
+
+## 2. Arquitetura em camadas
+
+```text
+┌─────────────────────────────────────────────────────────────────┐
+│ 7. Experimentos (experiments/*.py)                              │
+│     evidências reproduzíveis, saída JSON                        │
+├─────────────────────────────────────────────────────────────────┤
+│ 6. Organismo (organization/organism.py)                         │
+│     registro replicado, gossip, degradação, substituição,       │
+│     eventos críticos, quorum de confirmação                     │
+├─────────────────────────────────────────────────────────────────┤
+│ 5. Organização (organization/grouping.py, regions.py)           │
+│     perfis, afinidade, grupos, regiões, divisão e fusão         │
+├─────────────────────────────────────────────────────────────────┤
+│ 4. Adaptação (adaptation/environment.py)                        │
+│     OBSERVE→SUMMARIZE→PROPOSE→VALIDATE→COMMIT/ROLLBACK          │
+├─────────────────────────────────────────────────────────────────┤
+│ 3. Confiança (organization/identity.py, logical_clock.py,       │
+│               event_envelope.py, persistence.py)                │
+│     Ed25519, Lamport, envelope assinado, SQLite + outbox        │
+├─────────────────────────────────────────────────────────────────┤
+│ 2. Protocolo (protocol.py, security.py)                         │
+│     envelope NCAP, tipos de mensagem, validação, HMAC           │
+├─────────────────────────────────────────────────────────────────┤
+│ 1. Runtime (runtime.py)                                         │
+│     células, registro autorizado, transporte simulado,          │
+│     roteamento, deduplicação, métricas, eventos                 │
+├─────────────────────────────────────────────────────────────────┤
+│ 0. Modelo neural (model.py)                                     │
+│     MLP mínima 16-16-8, pesos determinísticos                   │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+**Regra de dependência:** uma camada só pode importar camadas **abaixo** dela.
+`model.py` não conhece rede; `runtime.py` não conhece MQTT; `organization/` não
+conhece sockets. Essa separação é o que permitirá trocar o simulador por um
+transporte real ou por um núcleo embarcado sem reescrever o núcleo neural.
+
+### Mapa de módulos
+
+| Arquivo | Responsabilidade |
+|---|---|
+| `ncap_p0/model.py` | MLP, pesos por semente, forward |
+| `ncap_p0/protocol.py` | `MESSAGE_TYPES`, `make_message`, validação estrutural |
+| `ncap_p0/security.py` | HMAC-SHA256 + JSON canônico (legado P0.2) |
+| `ncap_p0/runtime.py` | `NeuralCell`, transporte simulado, descoberta, rotação, ACK/retry, partições |
+| `ncap_p0/main.py` | CLI `python -m ncap_p0` |
+| `ncap_p0/adaptation/environment.py` | Máquina de estados de adaptação ambiental |
+| `ncap_p0/organization/models.py` | `CellProfile`, `CompetenceVector`, `ResourceProfile`, `Group`, `Region` |
+| `ncap_p0/organization/grouping.py` | Afinidade célula↔célula e formação de grupos |
+| `ncap_p0/organization/regions.py` | Afinidade grupo↔grupo, regiões, `split_region`, `merge_regions` |
+| `ncap_p0/organization/organism.py` | Registro replicado, snapshots, degradação, substituição, quorum |
+| `ncap_p0/organization/persistence.py` | SQLite (WAL), `registry_state`, `registry_events`, `ncap_outbox`, `event_confirmations` |
+| `ncap_p0/organization/identity.py` | `ReplicaIdentity` Ed25519, `key_id`, confiança explícita |
+| `ncap_p0/organization/logical_clock.py` | Relógio de Lamport |
+| `ncap_p0/organization/event_envelope.py` | Envelope de evento/assinatura e validação no receptor |
+
+---
+
+## 3. Três fluxos que você precisa conhecer
+
+### 3.1 Mensagem operacional (runtime)
+
+```text
+make_message(TASK) → assina → fila do transporte → latência/perda/partição
+  → receptor valida (estrutura, versão, TTL, tamanho, assinatura, chave)
+  → deduplicação por message_id → processa → ACK → retransmissão cancelada
+```
+
+Invariantes: `hop_count < max_hops`, `expires_at` no futuro, cache de
+deduplicação, `message_id` preservado em retransmissão.
+
+### 3.2 Evento do organismo (organização)
+
+```text
+mutação do registro
+  → BEGIN IMMEDIATE
+      · atualiza registry_state  (snapshot + versão)
+      · insere registry_events   (auditoria)
+      · insere ncap_outbox       (envelope assinado Ed25519)
+  → COMMIT          ── falha em qualquer parte ⇒ ROLLBACK total
+```
+
+### 3.3 Evento crítico + quorum
+
+```text
+réplica A cria evento crítico (REGION_DEGRADED, REGION_SPLIT, SUBSTITUTION_*, …)
+  → assina e publica
+  → réplicas B e C validam (assinatura, confiança, organismo, digest, criticidade)
+  → emitem REGISTRY_CONFIRMATION assinado
+  → A conta identidades distintas até confirmation_quorum
+```
+
+Eventos **não críticos** (`REGION_OBSERVED`, `REGION_PUBLISHED`, `SNAPSHOT_MERGED`)
+não pedem quorum — evita tempestade de mensagens para operações rotineiras.
+
+---
+
+## 4. Convenções
+
+### Código
+- Python 3.10+; **sem** framework web, sem ORM, sem async.
+- Dependência obrigatória única: `cryptography`. Opcional: `jsonschema` (extra `validation`).
+- Padronização: nomes `snake_case`, tipos nas assinaturas públicas, docstring curta
+  explicando *por que*, não *o quê*.
+- **Nada de tempo real implícito**: quem precisa de hora passa `now=` explícito.
+  Isso mantém os testes determinísticos.
+- Números normalizados em `[0.0, 1.0]`; pesos e limiares sempre em config
+  (`*Config` dataclass), nunca "mágicos" dentro da função.
+
+### Testes
+- `unittest` (não pytest) para manter zero dependências de teste.
+- Um teste = uma afirmação de comportamento. Nome no formato
+  `test_<o_que_deve_acontecer>`.
+- Testes de **rejeição** são obrigatórios para toda função que valida algo:
+  adulterado, duplicado, desconhecido, fora de ordem, expirado.
+- Suíte inteira deve continuar verde antes de qualquer commit.
+
+```bash
+python -m unittest discover -s tests -v     # 41 testes
+```
+
+### Determinismo e evidências
+- Todo experimento usa semente fixa e emite JSON.
+- A saída de cada rodada vai para `historico/demonstracoes/` junto do pacote `.zip`.
+- Suíte + experimento executados = **evidência** de que a rodada fechou.
+
+### Documentação
+- Toda rodada nova entrega **quatro** artefatos de doc: `CHANGELOG.md`,
+  o documento específico em `docs/`, atualização do `README.md` e atualização
+  de `ROADMAP.md`.
+- Idioma: português. Código e identificadores: inglês.
+
+---
+
+## 5. Ciclo padrão de uma rodada (Definition of Done)
+
+Cada rodada (`P0.8`, `P0.9`, …) segue o mesmo roteiro. Não pule etapas.
+
+```text
+1. ESPECIFICAR   → criar docs/<NOME_DA_RODADA>.md com objetivo, modelo de dados,
+                   tipos de mensagem novos e limites explícitos
+2. DESENHAR      → decidir invariante antes de código: o que NUNCA pode acontecer
+3. IMPLEMENTAR   → código + tipos novos em protocol.py se houver mensagem nova
+4. TESTAR        → testes de caminho feliz + testes de rejeição
+                   (adulterado, duplicado, desconhecido, expirado, sem quorum)
+5. EXPERIMENTAR  → experimento novo em experiments/ com saída JSON
+6. DOCUMENTAR    → CHANGELOG + README + docs + ROADMAP
+7. VERIFICAR     → suíte completa verde + experimento executado
+8. FECHAR        → snapshot .zip + saída JSON em historico/ + tag git P0.x
+```
+
+**Uma rodada só existe quando os 8 passos estão concluídos.** Código sem teste, ou
+teste sem experimento, ou experimento sem doc, é rodada aberta.
+
+---
+
+## 6. Versionamento e compatibilidade
+
+- Tags do formato `P0.7` (rodada) — o `pyproject.toml` segue `MAIOR.MENOR.PATCH`
+  independente (`0.1.0` hoje) e só avança quando houver mudança de API pública.
+- O campo `version` do envelope NCAP (`"0.1"`) é **contrato de rede**: mudá-lo
+  invalida mensagens entre versões. Se mudar, atualize o schema e os dois lados.
+- Schemas JSON (`schemas/*.schema.json`) são contrato: alteração de schema exige
+  teste que valida `examples/` contra ele.
+- Renomear/remover função pública exige atualizar `organization/__init__.py` e os
+  experimentos que a usam.
+
+### Tipos de mensagem hoje
+
+```text
+HELLO  DESCRIBE  HEARTBEAT  TASK  RESULT  ACK  ERROR  GOODBYE
+REGISTRY_EVENT  REGISTRY_CONFIRMATION
+```
+
+Adicionar tipo exige: constante em `MESSAGE_TYPES` → teste de rejeição de tipo
+desconhecido → documentação → schema.
+
+---
+
+## 7. Decisões técnicas registradas
+
+| # | Decisão | Motivo | Consequência |
+|---|---|---|---|
+| D1 | Simulador em processo único primeiro | Depurar cooperação sem variável de rede | Rede real só no P0.9 |
+| D2 | MLP própria em Python puro | Comportamento observável, portável para C++/Rust | Sem GPU, sem LLM |
+| D3 | JSON primeiro, CBOR depois | Legibilidade nas evidências | Overhead; CBOR fica para embarcado |
+| D4 | HMAC no P0.2, Ed25519 no P0.7 | Evoluir confiança sem reescrever o resto | HMAC permanece só para mensagens operacionais |
+| D5 | Relógio de Lamport, não relógio de parede | Estabelecer causalidade real | `at` continua existindo mas não ordena |
+| D6 | Quorum só em eventos críticos | Evitar tempestade de votos | Rotina (`OBSERVED`, `PUBLISHED`) é best-effort |
+| D7 | Estado/evento/outbox numa transação | Eliminar estados inconsistentes | Exige SQLite; sem modo "memória" para o registro |
+| D8 | Evento não altera estado | Evitar que mensagem fora de ordem reescreva o mapa | Convergência só por snapshot versionado |
+| D9 | `unittest` e dependência única | Reproduzibilidade em máquina limpa | Menos conforto que pytest |
+| D10 | Nada de esteganografia/ICMP/auto-replicação | Manter o projeto auditável e legítimo | Fora do escopo permanentemente |
+
+---
+
+## 8. Limites de segurança
+
+Válidos para **todas** as rodadas futuras:
+
+- sem auto-instalação, sem persistência não autorizada;
+- sem replicação automática entre máquinas;
+- sem ocultação em arquivos, sem esteganografia;
+- sem ICMP como canal de dados;
+- sem varredura de rede, sem sockets não declarados;
+- lista explícita de dispositivos permitidos;
+- limites de CPU, memória, largura de banda e saltos;
+- logs estruturados e desligamento global.
+
+"Autônomo" neste projeto significa: **capaz de operar localmente depois que um
+administrador o inicia**. Não significa instalar-se, esconder-se ou propagar-se.
+
+---
+
+## 9. Dívida técnica conhecida
+
+Registrar aqui toda dívida identificada; zerar ou justificar a cada rodada.
+
+| Item | Impacto | Rodada-alvo |
+|---|---|---|
+| Mensagens organizacionais (`GROUP_PROPOSE`, `TASK_OFFER`, `TASK_BID`, …) foram desenhadas mas **não implementadas** | O mercado de tarefas por competência ainda é local, não distribuído | P0.9 |
+| Não existe CI (integração contínua) | Regressão só é detectada quem roda na mão | P0.8 |
+| Não há benchmark de desempenho | Não sabemos custo por inferência nem por evento | P1.0 |
+| Persistência sem modo em memória | Testes de organização dependem de arquivos temporários | P0.9 |
+| Sem cobertura de código medida | Não sabemos o que não está testado | P0.8 |
+| Identidade e chaves sem rotação/revogação | Chave comprometida exige reconfiguração manual | P0.8 |
+| Envelope sempre JSON | Pesado para ESP32 | P1.0/P2.0 |
+| README e docs dividem parte do conteúdo | Risco de divergência | contínuo |
+
+---
+
+## 10. Comandos de trabalho
+
+```bash
+# ambiente
+python -m pip install -r requirements.txt
+python -m pip install -e '.[validation]'      # opcional
+
+# verificação obrigatória
+python -m unittest discover -s tests -v
+
+# demonstrações
+python -m ncap_p0 --cells 16 --seed 42 --latency-ms 5 --loss-rate 0
+python -m ncap_p0 --cells 16 --seed 42 --latency-ms 20 --loss-rate 0.10
+python -m experiments.group_formation
+python -m experiments.region_formation
+python -m experiments.organism_registry
+python -m experiments.persistent_registry
+python -m experiments.distributed_confirmation
+```

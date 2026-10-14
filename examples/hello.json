@@ -1,0 +1,43 @@
+{
+  "version": "0.1",
+  "message_id": "msg-example-hello-001",
+  "message_type": "HELLO",
+  "source": "cell-a",
+  "destination": "*",
+  "created_at": "2026-10-13T23:00:00Z",
+  "expires_at": "2026-10-13T23:00:30Z",
+  "hop_count": 0,
+  "max_hops": 1,
+  "correlation_id": "corr-example-hello-001",
+  "content_type": "application/vnd.ncap+json",
+  "payload": {
+    "runtime": "python-p0",
+    "runtime_version": "0.1.0",
+    "generation": 0,
+    "capabilities": [
+      "vector.transform"
+    ],
+    "model": {
+      "name": "mlp-16-16-8",
+      "version": "0.1.0",
+      "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "input_shape": [
+        16
+      ],
+      "output_shape": [
+        8
+      ],
+      "numeric_format": "float32"
+    },
+    "limits": {
+      "max_message_bytes": 4096,
+      "max_tasks": 1,
+      "lease_seconds": 30
+    }
+  },
+  "auth": {
+    "algorithm": "HMAC-SHA256",
+    "key_id": "lab-key-1",
+    "signature": "431e57986ccbcb9a0ec6757251f484121f4e844cead0c2707cfbd0c0ca6d65c4"
+  }
+}

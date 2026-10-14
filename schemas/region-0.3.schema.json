@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/ncap/0.3/region.schema.json",
+  "title": "NCAP P0.3 Region",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["region_id", "organism_id", "group_ids", "primary_domain", "secondary_domains", "competence", "resource_capacity", "environmental_context", "plasticity", "health", "topology", "state", "version"],
+  "properties": {
+    "region_id": {"type": "string", "pattern": "^region-[A-Za-z0-9._-]+$"},
+    "organism_id": {"type": "string", "pattern": "^organism-[A-Za-z0-9._-]+$"},
+    "group_ids": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^group-[A-Za-z0-9._-]+$"}},
+    "primary_domain": {"type": "string", "minLength": 1},
+    "secondary_domains": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
+    "competence": {"$ref": "#/$defs/normalizedMap"},
+    "resource_capacity": {"$ref": "#/$defs/normalizedMap"},
+    "environmental_context": {"$ref": "#/$defs/normalizedMap"},
+    "plasticity": {"$ref": "#/$defs/normalizedMap"},
+    "health": {"$ref": "#/$defs/normalizedMap"},
+    "topology": {
+      "type": "object", "additionalProperties": false,
+      "required": ["coordinators", "gateway_groups", "replication_factor"],
+      "properties": {
+        "coordinators": {"type": "array", "items": {"type": "string"}},
+        "gateway_groups": {"type": "array", "items": {"type": "string"}},
+        "replication_factor": {"type": "integer", "minimum": 1, "maximum": 16}
+      }
+    },
+    "state": {"enum": ["CANDIDATE", "ACTIVE", "DEGRADED", "ADAPTING", "SPLITTING", "MERGING", "RETIRED"]},
+    "version": {"type": "integer", "minimum": 1}
+  },
+  "$defs": {"normalizedMap": {"type": "object", "minProperties": 1, "additionalProperties": {"type": "number", "minimum": 0, "maximum": 1}}}
+}

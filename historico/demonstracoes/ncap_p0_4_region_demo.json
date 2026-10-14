@@ -1,0 +1,109 @@
+{
+  "group_count": 4,
+  "initial_regions": [
+    {
+      "region_id": "region-audio-001",
+      "organism_id": "organism-demo",
+      "group_ids": [
+        "group-001",
+        "group-002",
+        "group-003",
+        "group-004"
+      ],
+      "primary_domain": "audio",
+      "secondary_domains": [],
+      "competence": {
+        "audio": 0.3387383063809231,
+        "logic": 0.333058829481513,
+        "spatial": 0.33042700764871746,
+        "vision": 0.33362845088708837
+      },
+      "resource_capacity": {
+        "aggregate": 0.40076988446062517,
+        "communication": 0.6452282633369116
+      },
+      "environmental_context": {
+        "location:node-0": 1.0,
+        "location:node-1": 1.0,
+        "location:node-2": 1.0,
+        "location:node-3": 1.0
+      },
+      "plasticity": {
+        "budget": 0.2,
+        "stability": 0.6452282633369116
+      },
+      "health": {
+        "availability": 0.40076988446062517,
+        "redundancy": 1.0,
+        "stability": 0.6452282633369116
+      },
+      "topology": {
+        "coordinators": [
+          "group-003",
+          "group-002"
+        ],
+        "gateway_groups": [
+          "group-003",
+          "group-002"
+        ],
+        "replication_factor": 2
+      },
+      "state": "CANDIDATE",
+      "version": 1
+    }
+  ],
+  "split_events": [],
+  "merge_events": [],
+  "final_regions": [
+    {
+      "region_id": "region-audio-001",
+      "organism_id": "organism-demo",
+      "group_ids": [
+        "group-001",
+        "group-002",
+        "group-003",
+        "group-004"
+      ],
+      "primary_domain": "audio",
+      "secondary_domains": [],
+      "competence": {
+        "audio": 0.3387383063809231,
+        "logic": 0.333058829481513,
+        "spatial": 0.33042700764871746,
+        "vision": 0.33362845088708837
+      },
+      "resource_capacity": {
+        "aggregate": 0.40076988446062517,
+        "communication": 0.6452282633369116
+      },
+      "environmental_context": {
+        "location:node-0": 1.0,
+        "location:node-1": 1.0,
+        "location:node-2": 1.0,
+        "location:node-3": 1.0
+      },
+      "plasticity": {
+        "budget": 0.2,
+        "stability": 0.6452282633369116
+      },
+      "health": {
+        "availability": 0.40076988446062517,
+        "redundancy": 1.0,
+        "stability": 0.6452282633369116
+      },
+      "topology": {
+        "coordinators": [
+          "group-003",
+          "group-002"
+        ],
+        "gateway_groups": [
+          "group-003",
+          "group-002"
+        ],
+        "replication_factor": 2
+      },
+      "state": "CANDIDATE",
+      "version": 1
+    }
+  ]
+}

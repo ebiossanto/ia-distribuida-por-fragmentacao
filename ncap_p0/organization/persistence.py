@@ -1,0 +1,153 @@
+from __future__ import annotations
+
+from contextlib import contextmanager
+import json
+from pathlib import Path
+import sqlite3
+from typing import Iterator
+
+
+class SQLiteOrganismStore:
+    """Transactional local persistence for one registry replica."""
+
+    def __init__(self, path: str | Path) -> None:
+        self.path = str(path)
+        self.connection = sqlite3.connect(self.path)
+        self.connection.row_factory = sqlite3.Row
+        self.connection.execute("PRAGMA journal_mode=WAL")
+        self.connection.execute("PRAGMA synchronous=FULL")
+        self.connection.execute("PRAGMA foreign_keys=ON")
+        self._migrate()
+
+    def _migrate(self) -> None:
+        with self.transaction() as db:
+            db.executescript("""
+            CREATE TABLE IF NOT EXISTS registry_state (
+                singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+                organism_id TEXT NOT NULL,
+                replica_id TEXT NOT NULL,
+                map_version TEXT NOT NULL,
+                snapshot_json TEXT NOT NULL,
+                committed_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS registry_events (
+                event_index INTEGER PRIMARY KEY AUTOINCREMENT,
+                event_type TEXT NOT NULL,
+                occurred_at TEXT NOT NULL,
+                event_json TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS replica_identity (
+                singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+                replica_id TEXT NOT NULL,
+                private_key BLOB NOT NULL,
+                public_key BLOB NOT NULL,
+                key_id TEXT NOT NULL UNIQUE
+            );
+            CREATE TABLE IF NOT EXISTS event_confirmations (
+                event_id TEXT NOT NULL,
+                confirmer_id TEXT NOT NULL,
+                logical_clock INTEGER NOT NULL,
+                envelope_json TEXT NOT NULL,
+                PRIMARY KEY(event_id, confirmer_id)
+            );
+            CREATE TABLE IF NOT EXISTS ncap_outbox (
+                message_id TEXT PRIMARY KEY,
+                created_at TEXT NOT NULL,
+                envelope_json TEXT NOT NULL,
+                delivered INTEGER NOT NULL DEFAULT 0 CHECK (delivered IN (0, 1))
+            );
+            CREATE INDEX IF NOT EXISTS idx_outbox_pending ON ncap_outbox(delivered, created_at);
+            """)
+
+    @contextmanager
+    def transaction(self) -> Iterator[sqlite3.Connection]:
+        try:
+            self.connection.execute("BEGIN IMMEDIATE")
+            yield self.connection
+            self.connection.commit()
+        except Exception:
+            self.connection.rollback()
+            raise
+
+    def commit_registry_change(self, *, snapshot: dict, map_version: str,
+                               event: dict, envelope: dict) -> None:
+        """Atomically commit state, audit event and signed NCAP outbox item."""
+        if not envelope.get("message_id") or not envelope.get("created_at"):
+            raise ValueError("outbox envelope requires message_id and created_at")
+        with self.transaction() as db:
+            db.execute(
+                """INSERT INTO registry_state(singleton, organism_id, replica_id, map_version, snapshot_json, committed_at)
+                   VALUES(1, ?, ?, ?, ?, ?)
+                   ON CONFLICT(singleton) DO UPDATE SET organism_id=excluded.organism_id,
+                   replica_id=excluded.replica_id, map_version=excluded.map_version,
+                   snapshot_json=excluded.snapshot_json, committed_at=excluded.committed_at""",
+                (snapshot["organism_id"], snapshot["replica_id"], map_version,
+                 json.dumps(snapshot, sort_keys=True), event["at"]),
+            )
+            db.execute(
+                "INSERT INTO registry_events(event_type, occurred_at, event_json) VALUES(?, ?, ?)",
+                (event["event_type"], event["at"], json.dumps(event, sort_keys=True)),
+            )
+            db.execute(
+                "INSERT OR IGNORE INTO ncap_outbox(message_id, created_at, envelope_json) VALUES(?, ?, ?)",
+                (envelope["message_id"], envelope["created_at"], json.dumps(envelope, sort_keys=True)),
+            )
+
+    def load_snapshot(self) -> dict | None:
+        row = self.connection.execute("SELECT snapshot_json FROM registry_state WHERE singleton=1").fetchone()
+        return json.loads(row[0]) if row else None
+
+    def load_events(self) -> list[dict]:
+        rows = self.connection.execute("SELECT event_json FROM registry_events ORDER BY event_index").fetchall()
+        return [json.loads(row[0]) for row in rows]
+
+    def pending_envelopes(self, limit: int = 100) -> list[dict]:
+        rows = self.connection.execute(
+            "SELECT envelope_json FROM ncap_outbox WHERE delivered=0 ORDER BY created_at, message_id LIMIT ?", (limit,)
+        ).fetchall()
+        return [json.loads(row[0]) for row in rows]
+
+    def mark_delivered(self, message_id: str) -> None:
+        with self.transaction() as db:
+            db.execute("UPDATE ncap_outbox SET delivered=1 WHERE message_id=?", (message_id,))
+
+    def counts(self) -> dict[str, int]:
+        return {
+            "events": self.connection.execute("SELECT COUNT(*) FROM registry_events").fetchone()[0],
+            "outbox_pending": self.connection.execute("SELECT COUNT(*) FROM ncap_outbox WHERE delivered=0").fetchone()[0],
+        }
+
+
+    def load_or_create_identity(self, replica_id: str):
+        from .identity import ReplicaIdentity
+        row = self.connection.execute(
+            "SELECT replica_id, private_key FROM replica_identity WHERE singleton=1"
+        ).fetchone()
+        if row:
+            if row["replica_id"] != replica_id:
+                raise ValueError("persistent identity belongs to another replica")
+            return ReplicaIdentity.from_private_bytes(replica_id, bytes(row["private_key"]))
+        identity = ReplicaIdentity.generate(replica_id)
+        with self.transaction() as db:
+            db.execute(
+                "INSERT INTO replica_identity(singleton, replica_id, private_key, public_key, key_id) VALUES(1, ?, ?, ?, ?)",
+                (replica_id, identity.private_key_bytes, identity.public_key_bytes, identity.key_id),
+            )
+        return identity
+
+    def save_confirmation(self, event_id: str, confirmer_id: str, logical_clock: int, envelope: dict) -> bool:
+        with self.transaction() as db:
+            cursor = db.execute(
+                "INSERT OR IGNORE INTO event_confirmations(event_id, confirmer_id, logical_clock, envelope_json) VALUES(?, ?, ?, ?)",
+                (event_id, confirmer_id, logical_clock, json.dumps(envelope, sort_keys=True)),
+            )
+        return cursor.rowcount == 1
+
+    def load_confirmations(self) -> list[dict]:
+        rows = self.connection.execute(
+            "SELECT event_id, confirmer_id, logical_clock, envelope_json FROM event_confirmations ORDER BY event_id, confirmer_id"
+        ).fetchall()
+        return [{"event_id": r[0], "confirmer_id": r[1], "logical_clock": r[2], "envelope": json.loads(r[3])} for r in rows]
+
+    def close(self) -> None:
+        self.connection.close()

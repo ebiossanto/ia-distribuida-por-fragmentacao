@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.eggs/
+
+# Ambientes virtuais
+.venv/
+venv/
+env/
+
+# Bancos locais e dados de execução
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+data/
+*.db
+
+# Editores e sistema
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Cobertura e perfilamento
+.coverage
+htmlcov/
+*.prof
+
+# Artefatos de execução locais (as evidências versionadas ficam em historico/demonstracoes)
+out/
+*.log
