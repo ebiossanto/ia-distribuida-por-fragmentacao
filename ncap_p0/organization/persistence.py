@@ -50,6 +50,13 @@ class SQLiteOrganismStore:
                 envelope_json TEXT NOT NULL,
                 PRIMARY KEY(event_id, confirmer_id)
             );
+            CREATE TABLE IF NOT EXISTS event_rejections (
+                event_id TEXT NOT NULL,
+                confirmer_id TEXT NOT NULL,
+                logical_clock INTEGER NOT NULL,
+                envelope_json TEXT NOT NULL,
+                PRIMARY KEY(event_id, confirmer_id)
+            );
             CREATE TABLE IF NOT EXISTS ncap_outbox (
                 message_id TEXT PRIMARY KEY,
                 created_at TEXT NOT NULL,
@@ -57,6 +64,23 @@ class SQLiteOrganismStore:
                 delivered INTEGER NOT NULL DEFAULT 0 CHECK (delivered IN (0, 1))
             );
             CREATE INDEX IF NOT EXISTS idx_outbox_pending ON ncap_outbox(delivered, created_at);
+            CREATE TABLE IF NOT EXISTS confirmation_states (
+                event_id TEXT PRIMARY KEY,
+                state TEXT NOT NULL CHECK (state IN ('PENDING', 'CONFIRMED', 'REJECTED', 'EXPIRED')),
+                quorum INTEGER NOT NULL,
+                deadline TEXT NOT NULL,
+                decided_at TEXT
+            );
+            CREATE TABLE IF NOT EXISTS pending_changes (
+                event_id TEXT PRIMARY KEY,
+                change_kind TEXT NOT NULL,
+                payload_json TEXT NOT NULL,
+                deadline TEXT NOT NULL,
+                state TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                applied INTEGER NOT NULL DEFAULT 0 CHECK (applied IN (0, 1)),
+                decided_at TEXT
+            );
             """)
 
     @contextmanager
@@ -69,9 +93,37 @@ class SQLiteOrganismStore:
             self.connection.rollback()
             raise
 
+    @staticmethod
+    def _insert_confirmation_state(db: sqlite3.Connection, state_row: dict) -> None:
+        db.execute(
+            """INSERT INTO confirmation_states(event_id, state, quorum, deadline, decided_at)
+               VALUES(?, ?, ?, ?, ?)
+               ON CONFLICT(event_id) DO UPDATE SET state=excluded.state, quorum=excluded.quorum,
+               deadline=excluded.deadline, decided_at=excluded.decided_at""",
+            (state_row["event_id"], state_row["state"], state_row["quorum"],
+             state_row["deadline"], state_row.get("decided_at")),
+        )
+
+    @staticmethod
+    def _insert_pending_change(db: sqlite3.Connection, change_row: dict) -> None:
+        db.execute(
+            """INSERT INTO pending_changes(event_id, change_kind, payload_json, deadline, state,
+                                           created_at, applied, decided_at)
+               VALUES(?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(event_id) DO UPDATE SET payload_json=excluded.payload_json,
+               deadline=excluded.deadline, state=excluded.state, applied=excluded.applied,
+               decided_at=excluded.decided_at""",
+            (change_row["event_id"], change_row["change_kind"],
+             json.dumps(change_row["payload"], sort_keys=True), change_row["deadline"],
+             change_row["state"], change_row["created_at"],
+             1 if change_row.get("applied") else 0, change_row.get("decided_at")),
+        )
+
     def commit_registry_change(self, *, snapshot: dict, map_version: str,
-                               event: dict, envelope: dict) -> None:
-        """Atomically commit state, audit event and signed NCAP outbox item."""
+                               event: dict, envelope: dict,
+                               confirmation_state: dict | None = None,
+                               pending_change: dict | None = None) -> None:
+        """Atomically commit state, audit event, signed NCAP outbox item and governance rows."""
         if not envelope.get("message_id") or not envelope.get("created_at"):
             raise ValueError("outbox envelope requires message_id and created_at")
         with self.transaction() as db:
@@ -92,6 +144,10 @@ class SQLiteOrganismStore:
                 "INSERT OR IGNORE INTO ncap_outbox(message_id, created_at, envelope_json) VALUES(?, ?, ?)",
                 (envelope["message_id"], envelope["created_at"], json.dumps(envelope, sort_keys=True)),
             )
+            if confirmation_state is not None:
+                self._insert_confirmation_state(db, confirmation_state)
+            if pending_change is not None:
+                self._insert_pending_change(db, pending_change)
 
     def load_snapshot(self) -> dict | None:
         row = self.connection.execute("SELECT snapshot_json FROM registry_state WHERE singleton=1").fetchone()
@@ -148,6 +204,47 @@ class SQLiteOrganismStore:
             "SELECT event_id, confirmer_id, logical_clock, envelope_json FROM event_confirmations ORDER BY event_id, confirmer_id"
         ).fetchall()
         return [{"event_id": r[0], "confirmer_id": r[1], "logical_clock": r[2], "envelope": json.loads(r[3])} for r in rows]
+
+    def load_rejections(self) -> list[dict]:
+        rows = self.connection.execute(
+            "SELECT event_id, confirmer_id, logical_clock, envelope_json FROM event_rejections ORDER BY event_id, confirmer_id"
+        ).fetchall()
+        return [{"event_id": r[0], "confirmer_id": r[1], "logical_clock": r[2], "envelope": json.loads(r[3])} for r in rows]
+
+    def save_confirmation_with_state(self, event_id: str, confirmer_id: str, logical_clock: int,
+                                     envelope: dict, state_row: dict, *,
+                                     rejection: bool = False) -> bool:
+        """Grava o voto e a transição de estado na mesma transação."""
+        with self.transaction() as db:
+            table = "event_rejections" if rejection else "event_confirmations"
+            cursor = db.execute(
+                f"INSERT OR IGNORE INTO {table}(event_id, confirmer_id, logical_clock, envelope_json) VALUES(?, ?, ?, ?)",
+                (event_id, confirmer_id, logical_clock, json.dumps(envelope, sort_keys=True)),
+            )
+            self._insert_confirmation_state(db, state_row)
+        return cursor.rowcount == 1
+
+    def save_confirmation_state(self, state_row: dict) -> None:
+        with self.transaction() as db:
+            self._insert_confirmation_state(db, state_row)
+
+    def load_confirmation_states(self) -> dict[str, dict]:
+        rows = self.connection.execute(
+            "SELECT event_id, state, quorum, deadline, decided_at FROM confirmation_states"
+        ).fetchall()
+        return {r[0]: {"state": r[1], "quorum": r[2], "deadline": r[3], "decided_at": r[4]} for r in rows}
+
+    def save_pending_change(self, change_row: dict) -> None:
+        with self.transaction() as db:
+            self._insert_pending_change(db, change_row)
+
+    def load_pending_changes(self) -> list[dict]:
+        rows = self.connection.execute(
+            "SELECT event_id, change_kind, payload_json, deadline, state, created_at, applied, decided_at "
+            "FROM pending_changes"
+        ).fetchall()
+        return [{"event_id": r[0], "change_kind": r[1], "payload": json.loads(r[2]), "deadline": r[3],
+                 "state": r[4], "created_at": r[5], "applied": bool(r[6]), "decided_at": r[7]} for r in rows]
 
     def close(self) -> None:
         self.connection.close()

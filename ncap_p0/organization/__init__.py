@@ -36,3 +36,31 @@ from .event_envelope import registry_event_envelope, validate_registry_event_env
 from .identity import ReplicaIdentity, verify_replica_envelope
 from .logical_clock import LamportClock
 from .event_envelope import registry_confirmation_envelope, validate_registry_confirmation_envelope
+
+from .membership import (
+    CONFIRMATION_STATES,
+    CONFIRMATION_PENDING,
+    CONFIRMATION_CONFIRMED,
+    CONFIRMATION_REJECTED,
+    CONFIRMATION_EXPIRED,
+    CRITICAL_EVENT_TYPES,
+    STRUCTURAL_EVENT_TYPES,
+    MEMBER_ACTIVE,
+    MEMBER_REVOKED,
+    MemberEntry,
+    MembershipPolicy,
+    sign_membership_policy,
+    decode_membership_policy_envelope,
+)
+
+__all__.extend([
+    "PendingChange",
+    "CONFIRMATION_STATES", "CONFIRMATION_PENDING", "CONFIRMATION_CONFIRMED",
+    "CONFIRMATION_REJECTED", "CONFIRMATION_EXPIRED",
+    "CRITICAL_EVENT_TYPES", "STRUCTURAL_EVENT_TYPES",
+    "MEMBER_ACTIVE", "MEMBER_REVOKED",
+    "MemberEntry", "MembershipPolicy", "sign_membership_policy",
+    "decode_membership_policy_envelope",
+])
+
+from .organism import PendingChange

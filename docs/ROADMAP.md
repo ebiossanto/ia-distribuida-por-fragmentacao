@@ -2,7 +2,7 @@
 
 > Este é o documento de **orientação de evolução**. Diz o que fazer, em que ordem,
 > com qual entrega e como saber que cada rodada terminou.
-> Estado na entrada deste roadmap: **P0.7 concluída (41 testes verdes)**.
+> Estado na entrada deste roadmap: **P0.8 concluída (94 testes verdes)**.
 
 ---
 
@@ -57,11 +57,11 @@ Nenhum requer código novo. Todos exigem cerca de **1 sessão de trabalho**.
 
 | Ordem | Rodada | Tema | Esforço | Desbloqueia |
 |---|---|---|---|---|
-| 1 | **P0.8** | Governança de eventos e chaves | 1 sessão | Mudanças estruturais seguras |
-| 2 | **P0.9** | Transporte real (mDNS + MQTT) e mercado de tarefas | 2–3 sessões | Múltiplos processos / máquinas |
-| 3 | **P1.0** | Escalabilidade e métricas | 2 sessões | Evidência quantitativa |
-| 4 | **P1.1** | Aprendizado distribuído | 3 sessões | Resposta à hipótese |
-| 5 | **P2.0** | Hardware: C++/Rust + ESP32 | ≥ 4 sessões | Célula no mundo real |
+| ✔ | ~~**P0.8**~~ | ~~Governança de eventos e chaves~~ *(concluída 14/10/2026)* | 1 sessão | Mudanças estruturais seguras |
+| 1 | **P0.9** | Transporte real (mDNS + MQTT) e mercado de tarefas | 2–3 sessões | Múltiplos processos / máquinas |
+| 2 | **P1.0** | Escalabilidade e métricas | 2 sessões | Evidência quantitativa |
+| 3 | **P1.1** | Aprendizado distribuído | 3 sessões | Resposta à hipótese |
+| 4 | **P2.0** | Hardware: C++/Rust + ESP32 | ≥ 4 sessões | Célula no mundo real |
 
 ---
 
@@ -78,34 +78,47 @@ pode ser considerada confiável.
 
 **Tarefas**
 
-- [ ] T1. **Política de membros versionada** — `MembershipPolicy` com versão,
-      lista de réplicas autorizadas, peso/quorum por tipo de evento, e assinatura
-      da própria política.
-- [ ] T2. **Estados formais de confirmação** — `PENDING → CONFIRMED | REJECTED |
+- [x] T1. **Política de membros versionada** — `MembershipPolicy` com versão,
+      lista de réplicas autorizadas, quorum por tipo de evento, encadeamento por
+      digest e assinatura Ed25519. *(concluído em 14/10/2026)*
+- [x] T2. **Estados formais de confirmação** — `PENDING → CONFIRMED | REJECTED |
       EXPIRED`, persistidos em SQLite e expostos por `confirmation_status()`.
-- [ ] T3. **Quorum configurável por tipo de evento** — mapa
-      `event_type → required_quorum`, com padrão derivado da política.
-- [ ] T4. **Rotação e revogação de chaves** — `ROTATE`/`REVOKE` como eventos
-      críticos, com janela de sobreposição de duas chaves válidas.
-- [ ] T5. **Tranca estrutural** — `REGION_SPLIT`, `REGION_MERGE` e
+      *(concluído em 14/10/2026)*
+- [x] T3. **Quorum configurável por tipo de evento** — mapa
+      `event_type → required_quorum` na política, limitado ao nº de membros
+      ativos. *(concluído em 14/10/2026)*
+- [ ] T4. **Rotação e revogação de chaves** — revogação **entregue**
+      (`with_revoked`, elegibilidade imediata); a *rotação* com janela de
+      sobreposição de duas chaves válidas ficou para a P0.9, junto com o
+      transporte real — sem mensagens em trânsito entre processos, a
+      sobreposição não tem efeito mensurável.
+- [x] T5. **Tranca estrutural** — `REGION_SPLIT`, `REGION_MERGE` e
       `SUBSTITUTION_CREATED` só são **efetivados** após `confirmed == True`;
-      até lá ficam `PENDING` e reversíveis.
-- [ ] T6. **Testes de adversidade** — partição durante a votação; voto duplicado;
-      chave revogada votando; política alterada no meio da votação; quorum não
-      atingido antes do `EXPIRED`.
+      até lá ficam `PENDING` e reversíveis. *(concluído em 14/10/2026)*
+- [x] T6. **Testes de adversidade** — partição durante a votação; voto
+      duplicado; voto conflitante; chave revogada votando; política alterada no
+      meio da votação; voto de membro revogado vindo por snapshot; quorum não
+      atingido antes do `EXPIRED`. *(concluído em 14/10/2026)*
 - [x] T7. **CI** — GitHub Actions com matriz Python 3.10/3.11/3.12.
       *(entregue fora de ordem em 13/10/2026 — resta ampliar com cobertura e lint)*
+- [x] T8. **Canais experimentais** *(entregue fora de escopo, a pedido do autor,
+      em 14/10/2026)* — esteganografia, ICMP e varredura explícita em
+      `ncap_p0/channels/`, todos atrás de `ChannelAuthorization` auditável.
+      Ver `docs/CANAIS_EXPERIMENTAIS.md`.
 
 **Entregáveis**
 `docs/GOVERNANCIA_EVENTOS.md` · `ncap_p0/organization/membership.py` ·
 `tests/test_membership_and_governance.py` · `experiments/governance_lifecycle.py`
 · CHANGELOG, README, ROADMAP atualizados · tag `P0.8`.
 
-**Critérios de aceite**
-1. Suíte verde com ≥ 55 testes.
-2. Nenhuma operação estrutural efetivada sem quorum confirmado.
-3. Chave revogada tem qualquer mensagem rejeitada em teste.
-4. Existe caminho de teste para `EXPIRED` e `REJECTED`.
+**Critérios de aceite — todos cumpridos em 14/10/2026**
+1. Suíte verde com ≥ 55 testes → **94 testes**.
+2. Nenhuma operação estrutural efetivada sem quorum confirmado → tranca
+   `PendingChange` em `SUBSTITUTION_CREATED`, `REGION_SPLIT`, `REGION_MERGE`.
+3. Chave revogada tem qualquer mensagem rejeitada em teste →
+   `test_revoked_member_cannot_vote`, `test_non_member_event_is_rejected`.
+4. Existe caminho de teste para `EXPIRED` e `REJECTED` →
+   `test_expired_change_is_never_applied`, `test_rejected_change_never_takes_effect`.
 
 **Riscos.** Escalar a matriz de testes; manter compatibilidade com o envelope 0.1.
 
@@ -278,11 +291,12 @@ sempre simulado.
 
 | Item | Motivo |
 |---|---|
-| Esteganografia / ocultação em arquivos | Incompatível com projeto auditável |
-| ICMP como canal de dados | Só descoberta/heartbeat, nunca tráfego |
+| Esteganografia / ICMP / varredura como **recursos do sistema** | Fora do protocolo. Desde 14/10/2026 existem apenas como **ferramentas de laboratório** em `ncap_p0/channels/`, atrás de `ChannelAuthorization` auditável — ver `docs/CANAIS_EXPERIMENTAIS.md`. Nenhum experimento da hipótese pode usar canal oculto como evidência |
+| ICMP como **transporte principal** | Só descoberta/heartbeat entre peers declarados. O transporte principal continua TCP/UDP (P0.9) |
+| Varredura ampla, CIDR, curinga ou descoberta automática da rede | O alcance é sempre uma lista escrita host a host pelo operador (teto de 32 hosts/16 portas) |
 | Auto-instalação ou replicação automática | Fora da definição de "autônomo" |
-| Varredura de rede ou sockets não declarados | Lista explícita de dispositivos |
 | Persistência não autorizada | Somente com permissão do administrador |
+| Qualquer operação silenciosa | Toda operação dos canais experimentais passa por `ChannelAuthorization.audit` |
 | Consenso bizantino como pré-requisito | Só se P1.0 mostrar necessidade real |
 | LLMs no núcleo da célula | Viola o orçamento de tamanho |
 | Fazer tudo ao mesmo tempo | **Uma rodada por vez, na ordem** |

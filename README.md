@@ -1,7 +1,7 @@
 # IA Distribuída por Fragmentação
 
 > **Distributed Neural Cell Network (DNCN)** — protocolo **NCAP** (*Neural Cell Awareness Protocol*)
-> Repositório de pesquisa · versão atual: **NCAP P0.7** · 41 testes aprovados
+> Repositório de pesquisa · versão atual: **NCAP P0.8** · 94 testes aprovados
 
 Em vez de um modelo gigante rodando em um servidor, este projeto estuda uma **colônia neural**
 composta por muitas **células pequenas e autônomas**, espalhadas por processos, máquinas e
@@ -25,7 +25,8 @@ A pergunta científica central é:
 | **P0.4** | Formação de **regiões**, divisão por bimodalidade, fusão por afinidade, eventos auditáveis | 20 |
 | **P0.5** | **Registro replicado do organismo**: gossip, degradação por quorum, substituição funcional temporária | — |
 | **P0.6** | Persistência SQLite transacional, padrão **outbox**, eventos `REGISTRY_EVENT` autenticados | 31 |
-| **P0.7** | Identidade **Ed25519** por réplica, relógio de **Lamport**, **confirmação distribuída** com quorum | **41** |
+| **P0.7** | Identidade **Ed25519** por réplica, relógio de **Lamport**, **confirmação distribuída** com quorum | 41 |
+| **P0.8** | **Governança**: política de membros versionada e assinada, estados `PENDING/CONFIRMED/REJECTED/EXPIRED`, quorum por tipo de evento e **tranca estrutural** (divisão/fusão/substituição só valem com quorum) | **94** |
 
 Hierarquia atualmente sustentada pelo código:
 
@@ -38,6 +39,7 @@ Células
                           └─► Eventos autenticados + outbox
                                 └─► Identidade Ed25519 + relógio lógico
                                       └─► Confirmação distribuída (quorum)
+                                        └─► Governança: membros, estados e tranca
 ```
 
 ---
@@ -50,7 +52,7 @@ Requisitos: **Python 3.10+** (testado em 3.12).
 # 1. dependência criptográfica
 python -m pip install -r requirements.txt
 
-# 2. suíte de testes (41 testes)
+# 2. suíte de testes (94 testes)
 python -m unittest discover -s tests -v
 
 # 3. demonstração principal
@@ -65,6 +67,7 @@ python -m experiments.region_formation         # regiões, divisão e fusão
 python -m experiments.organism_registry        # registro replicado + gossip
 python -m experiments.persistent_registry      # SQLite, outbox, reinício
 python -m experiments.distributed_confirmation # Ed25519 + Lamport + quorum
+python -m experiments.governance_lifecycle     # política, quorum e tranca (P0.8)
 ```
 
 Todos os experimentos são **determinísticos com semente fixa** e emitem JSON na saída,
@@ -101,10 +104,13 @@ ia-distribuida-por-fragmentacao/
 │   ├── runtime.py                ← simulador: células, transporte, roteamento
 │   ├── security.py               ← HMAC-SHA256 (compatibilidade P0.2)
 │   ├── adaptation/               ← protocolo de adaptação ambiental
-│   └── organization/             ← grupos, regiões, registro, identidade,
-│                                   persistência, relógio lógico, envelopes
+│   ├── organization/             ← grupos, regiões, registro, identidade,
+│   │                               persistência, relógio lógico, envelopes,
+│   │                               política de membros e governança
+│   └── channels/                 ← canais EXPERIMENTAIS (estego, ICMP, scan),
+│                                   sempre atrás de ChannelAuthorization
 │
-├── tests/                        ← 41 testes automatizados (unittest)
+├── tests/                        ← 94 testes automatizados (unittest)
 ├── experiments/                  ← demonstrações reproduzíveis
 ├── schemas/                      ← JSON Schema Draft 2020-12
 ├── examples/                     ← mensagens de exemplo
@@ -118,7 +124,7 @@ ia-distribuida-por-fragmentacao/
 │
 └── historico/
     ├── ideia/                    ← diário original da concepção
-    ├── pacotes/                  ← snapshots .zip de cada rodada (P0..P0.7)
+    ├── pacotes/                  ← snapshots .zip de cada rodada (P0..P0.8)
     └── demonstracoes/            ← saídas JSON das demonstrações + relatório .docx
 ```
 
@@ -135,6 +141,8 @@ ia-distribuida-por-fragmentacao/
 | [`docs/ARQUITETURA_E_DESENVOLVIMENTO.md`](docs/ARQUITETURA_E_DESENVOLVIMENTO.md) | Relatório de arquitetura da rodada P0.2 |
 | [`docs/REGISTRO_DO_ORGANISMO.md`](docs/REGISTRO_DO_ORGANISMO.md) | Especificação do registro replicado (P0.5) |
 | [`docs/IDENTIDADE_RELOGIOS_CONFIRMACAO.md`](docs/IDENTIDADE_RELOGIOS_CONFIRMACAO.md) | Identidade, causalidade e quorum (P0.7) |
+| [`docs/GOVERNANCIA_EVENTOS.md`](docs/GOVERNANCIA_EVENTOS.md) | Membros, estados de confirmação e tranca estrutural (P0.8) |
+| [`docs/CANAIS_EXPERIMENTAIS.md`](docs/CANAIS_EXPERIMENTAIS.md) | Esteganografia, ICMP e varredura explícita — uso restrito e auditado |
 
 ---
 
@@ -145,31 +153,34 @@ implementação **não** faz, e não deve passar a fazer:
 
 - ❌ auto-instalação ou persistência não autorizada;
 - ❌ replicação automática entre máquinas;
-- ❌ ocultação em arquivos ou comunicação esteganográfica;
-- ❌ uso de ICMP (ping) como canal de dados;
-- ❌ varredura de rede ou abertura de sockets não declarados;
-- ❌ qualquer forma de evasão de segurança.
+- ❌ ocultação ou varredura **como recursos do sistema** (ver abaixo);
+- ❌ evasão de segurança ou qualquer operação silenciosa;
+- ❌ abertura de sockets ou alcance de rede não declarado.
 
-Esteganografia e "empacotamento quântico" podem ser estudados como hipóteses
-acadêmicas separadas — **depois** que a cooperação mensurável por canais
-convencionais estiver demonstrada. Toda célula nasce apenas em dispositivos
-explicitamente permitidos, com limites de CPU, memória, saltos e largura de banda,
-logs estruturados e desligamento global.
+**Revisão de 14/10/2026 (P0.8).** Esteganografia, ICMP e varredura explícita
+foram incluídas **como ferramentas de laboratório** em `ncap_p0/channels/`, a
+pedido do autor. Funcionam somente com uma `ChannelAuthorization` nomeada
+(operador + propósito), com interruptor próprio por canal, alcance escrito host
+a host (sem CIDR, sem curinga) e auditoria obrigatória em cada operação —
+inclusive as recusadas. Nenhum módulo do núcleo as importa, e **nenhum
+experimento da hipótese pode usar canal experimental como evidência**. Detalhe
+em [`docs/CANAIS_EXPERIMENTAIS.md`](docs/CANAIS_EXPERIMENTAIS.md).
+
+Toda célula nasce apenas em dispositivos explicitamente permitidos, com limites
+de CPU, memória, saltos e largura de banda, logs estruturados e desligamento
+global.
 
 ---
 
 ## Próximas rodadas (resumo)
 
-1. **P0.8 — Governança de eventos**: política de membros versionada, rotação/revogação
-   de chaves, estados `PENDING/CONFIRMED/REJECTED/EXPIRED`, quorum por tipo de evento,
-   confirmação **antes** de efetivar divisões/fusões/substituições.
-2. **P0.9 — Transporte real**: descoberta mDNS/DNS-SD e MQTT 5 em laboratório isolado,
-   adaptador CBOR para dispositivos restritos.
-3. **P1.0 — Escalabilidade**: ensaios com 100 / 1.000 / 10.000 células e métricas
+1. **P0.9 — Transporte real**: descoberta mDNS/DNS-SD e MQTT 5 em laboratório isolado,
+   rotação de chaves com sobreposição, adaptador CBOR para dispositivos restritos.
+2. **P1.0 — Escalabilidade**: ensaios com 100 / 1.000 / 10.000 células e métricas
    (latência, bytes, memória, acurácia, recuperação).
-4. **P1.1 — Aprendizado distribuído**: treino local, agregação de atualizações e
+3. **P1.1 — Aprendizado distribuído**: treino local, agregação de atualizações e
    comparação com o modelo centralizado.
-5. **P2.0 — Hardware**: núcleo de inferência em C++/Rust e célula física em ESP32.
+4. **P2.0 — Hardware**: núcleo de inferência em C++/Rust e célula física em ESP32.
 
 Detalhamento, tarefas e critérios de aceite em [`docs/ROADMAP.md`](docs/ROADMAP.md).
 

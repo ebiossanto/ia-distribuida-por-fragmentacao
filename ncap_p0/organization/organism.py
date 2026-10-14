@@ -14,6 +14,12 @@ from .event_envelope import (registry_event_envelope, validate_registry_event_en
     registry_confirmation_envelope, validate_registry_confirmation_envelope)
 from .identity import ReplicaIdentity
 from .logical_clock import LamportClock
+from .membership import (
+    CONFIRMATION_CONFIRMED, CONFIRMATION_EXPIRED, CONFIRMATION_PENDING,
+    CONFIRMATION_REJECTED, CONFIRMATION_STATES, CRITICAL_EVENT_TYPES,
+    DECISION_CONFIRM, DECISION_REJECT, DECISIONS, STRUCTURAL_EVENT_TYPES,
+    MembershipPolicy, decode_membership_policy_envelope, sign_membership_policy,
+)
 
 if TYPE_CHECKING:
     from .persistence import SQLiteOrganismStore
@@ -140,6 +146,35 @@ class RegistryEvent:
                                    "critical": self.critical})
 
 
+@dataclass
+class PendingChange:
+    """Mudança estrutural retida até que o quorum de confirmação seja atingido.
+
+    Enquanto ``state == PENDING`` a mudança **não** tem efeito: a substituição não
+    é usada para roteamento e regiões não são publicadas. É a tranca estrutural.
+    """
+
+    event_id: str
+    kind: str
+    payload: Dict[str, object]
+    deadline: str
+    created_at: str
+    state: str = CONFIRMATION_PENDING
+    applied: bool = False
+    decided_at: str | None = None
+
+    def row(self) -> dict:
+        return {"event_id": self.event_id, "change_kind": self.kind, "payload": self.payload,
+                "deadline": self.deadline, "state": self.state, "applied": self.applied,
+                "created_at": self.created_at, "decided_at": self.decided_at}
+
+    @classmethod
+    def from_row(cls, row: dict) -> "PendingChange":
+        return cls(event_id=row["event_id"], kind=row["change_kind"], payload=row["payload"],
+                   deadline=row["deadline"], created_at=row["created_at"], state=row["state"],
+                   applied=row.get("applied", False), decided_at=row.get("decided_at"))
+
+
 class OrganismRegistryReplica:
     """Replicated, deterministic regional map. No replica is permanently authoritative."""
 
@@ -150,7 +185,8 @@ class OrganismRegistryReplica:
                  secret: bytes = b"ncap-registry-laboratory-key",
                  trusted_keys: Dict[str, bytes] | None = None,
                  identity: ReplicaIdentity | None = None,
-                 confirmation_quorum: int = 2) -> None:
+                 confirmation_quorum: int = 2,
+                 membership: MembershipPolicy | None = None) -> None:
         self.replica_id = replica_id
         self.organism_id = organism_id
         self.policy = policy or RegistryPolicy()
@@ -158,16 +194,30 @@ class OrganismRegistryReplica:
         self.observations: Dict[str, Dict[str, List[RegionObservation]]] = {}
         self.leases: Dict[str, SubstitutionLease] = {}
         self.events: List[RegistryEvent] = []
+        self._events_by_id: Dict[str, RegistryEvent] = {}
         self._sequence = 0
         self.store = store
         self.identity = identity or (self.store.load_or_create_identity(replica_id) if self.store else ReplicaIdentity.generate(replica_id))
         self.trusted_identities: Dict[str, bytes] = {replica_id: self.identity.public_key_bytes}
         if trusted_keys:
             self.trusted_identities.update(trusted_keys)
+        self.membership = membership or MembershipPolicy(
+            organism_id=organism_id, default_quorum=confirmation_quorum)
+        self.membership.validate()
+        # Política declarada é a raiz de confiança: suas chaves já são conhecidas.
+        if self.membership.declared:
+            self.trusted_identities.update(
+                {pid: self.membership.public_key_of(pid)
+                 for pid in self.membership.active_member_ids()})
+        self.confirmation_quorum = self.membership.default_quorum
         self.clock = LamportClock(replica_id)
-        self.confirmation_quorum = confirmation_quorum
         self.confirmations: Dict[str, Set[str]] = {}
+        self.rejections: Dict[str, Set[str]] = {}
         self.confirmation_envelopes: Dict[str, List[dict]] = {}
+        self.pending_changes: Dict[str, PendingChange] = {}
+        self._confirmation_states: Dict[str, str] = {}
+        self._confirmation_deadlines: Dict[str, str] = {}
+        self._confirmation_decisions: Dict[str, str] = {}
         self.received_event_ids: Set[str] = set()
         if self.store is not None:
             self._restore_local()
@@ -179,11 +229,45 @@ class OrganismRegistryReplica:
         for raw in self.store.load_events():
             event = RegistryEvent(**raw)
             self.events.append(event)
+            self._events_by_id[event.event_id] = event
             self.clock.value = max(self.clock.value, event.logical_clock)
         for item in self.store.load_confirmations():
             self.confirmations.setdefault(item["event_id"], set()).add(item["confirmer_id"])
             self.confirmation_envelopes.setdefault(item["event_id"], []).append(item["envelope"])
             self.clock.value = max(self.clock.value, item["logical_clock"])
+        for item in self.store.load_rejections():
+            self.rejections.setdefault(item["event_id"], set()).add(item["confirmer_id"])
+            self.clock.value = max(self.clock.value, item["logical_clock"])
+        for event_id, row in self.store.load_confirmation_states().items():
+            self._confirmation_states[event_id] = row["state"]
+            self._confirmation_deadlines[event_id] = row["deadline"]
+            if row["decided_at"]:
+                self._confirmation_decisions[event_id] = row["decided_at"]
+        for row in self.store.load_pending_changes():
+            change = PendingChange.from_row(row)
+            self.pending_changes[change.event_id] = change
+        # Votos restaurados podem ter sido invalidados por uma revogação anterior.
+        self._revalidate_states()
+
+    def _revalidate_states(self) -> None:
+        """Se uma decisão perdeu o apoio do quorum (votante revogado), volta a PENDING.
+
+        O efeito já aplicado não é desfeito (é irreversible por natureza); o que se
+        revoga é a *decisão*, para que o registro não afirme quorum que já não existe.
+        """
+        for event_id, state in list(self._confirmation_states.items()):
+            if state not in {CONFIRMATION_CONFIRMED, CONFIRMATION_REJECTED}:
+                continue
+            event = self._events_by_id.get(event_id)
+            if event is None or not event.critical:
+                continue
+            confirmers, rejecters = self._eligible_votes(event_id)
+            quorum = self.membership.quorum_for(event.event_type)
+            if len(confirmers) >= quorum or len(rejecters) >= quorum:
+                continue
+            self._confirmation_states[event_id] = CONFIRMATION_PENDING
+            self._confirmation_decisions.pop(event_id, None)
+            self._persist_state(event_id)
 
     def _restore_snapshot(self, snapshot: dict) -> None:
         if snapshot.get("organism_id") != self.organism_id or snapshot.get("replica_id") != self.replica_id:
@@ -198,25 +282,61 @@ class OrganismRegistryReplica:
             self.observations[rid] = {oid: [RegionObservation(**raw) for raw in rows] for oid, rows in observers.items()}
         for raw in snapshot.get("leases", []):
             lease = SubstitutionLease(**raw); self.leases[lease.lease_id] = lease
-        self.confirmations = {event_id: set(voters) for event_id, voters in snapshot.get("confirmations", {}).items()}
+        # Votos vindos por gossip só contam se o membro ainda for elegível.
+        self.confirmations = {event_id: set(self._eligible(voters))
+                              for event_id, voters in snapshot.get("confirmations", {}).items()}
+        self.rejections = {event_id: set(self._eligible(voters))
+                           for event_id, voters in snapshot.get("rejections", {}).items()}
+
+    def _eligible(self, replica_ids: Iterable[str]) -> List[str]:
+        return [rid for rid in replica_ids if self.membership.is_eligible(rid)]
 
     def trust_replica(self, replica_id: str, public_key: bytes) -> None:
         self.trusted_identities[replica_id] = bytes(public_key)
 
-    def _event(self, event_type: str, now: datetime, **details: object) -> RegistryEvent:
-        critical_types = {"REGION_DEGRADED", "REGION_RECOVERED", "SUBSTITUTION_CREATED",
-                          "SUBSTITUTION_REVOKED", "REGION_SPLIT", "REGION_MERGE"}
+    def _event(self, event_type: str, now: datetime, *, pending: dict | None = None,
+               **details: object) -> RegistryEvent:
         event = RegistryEvent(event_type, _iso(now), self.replica_id, details,
-                              logical_clock=self.clock.tick(), critical=event_type in critical_types)
+                              logical_clock=self.clock.tick(),
+                              critical=event_type in CRITICAL_EVENT_TYPES)
         self.events.append(event)
+        self._events_by_id[event.event_id] = event
+        confirmation_state: dict | None = None
+        pending_row: dict | None = None
         if event.critical:
+            # A autora conta como primeiro participante (P0.7).
             self.confirmations.setdefault(event.event_id, set()).add(self.replica_id)
+            deadline = _iso(_parse(event.at) + timedelta(seconds=self.membership.confirmation_ttl_seconds))
+            self._confirmation_deadlines[event.event_id] = deadline
+            self._confirmation_states[event.event_id] = CONFIRMATION_PENDING
+            if pending is not None and event_type in STRUCTURAL_EVENT_TYPES:
+                change = PendingChange(event_id=event.event_id, kind=event_type,
+                                       payload=dict(pending), deadline=deadline,
+                                       created_at=event.at)
+                self.pending_changes[event.event_id] = change
+                pending_row = change.row()
+            confirmation_state = self._state_row(event.event_id)
         if self.store is not None:
             envelope = registry_event_envelope(source=self.replica_id, organism_id=self.organism_id,
                                                event=event, identity=self.identity, now=now)
             self.store.commit_registry_change(snapshot=self.snapshot(), map_version=self.map_version(),
-                                              event=asdict(event), envelope=envelope)
+                                              event=asdict(event), envelope=envelope,
+                                              confirmation_state=confirmation_state,
+                                              pending_change=pending_row)
         return event
+
+    def _state_row(self, event_id: str) -> dict:
+        event = self._events_by_id.get(event_id)
+        quorum = self.membership.quorum_for(event.event_type) if event else self.membership.default_quorum
+        return {"event_id": event_id,
+                "state": self._confirmation_states.get(event_id, CONFIRMATION_PENDING),
+                "quorum": quorum,
+                "deadline": self._confirmation_deadlines.get(event_id, ""),
+                "decided_at": self._confirmation_decisions.get(event_id)}
+
+    def _persist_state(self, event_id: str) -> None:
+        if self.store is not None:
+            self.store.save_confirmation_state(self._state_row(event_id))
 
     def publish_region(self, region: Region, now: datetime | None = None) -> RegionRecord:
         now = now or utc_now()
@@ -288,6 +408,7 @@ class OrganismRegistryReplica:
             "leases": [asdict(x) for x in sorted(self.leases.values(), key=lambda x: x.lease_id)],
             "logical_clock": self.clock.value,
             "confirmations": {event_id: sorted(voters) for event_id, voters in self.confirmations.items()},
+            "rejections": {event_id: sorted(voters) for event_id, voters in self.rejections.items()},
         }
 
     def map_version(self) -> str:
@@ -376,18 +497,24 @@ class OrganismRegistryReplica:
             issued_at=_iso(now),
             expires_at=_iso(now + timedelta(seconds=self.policy.substitution_ttl_seconds)),
             issued_by=self.replica_id,
+            # P0.8: a concessão nasce PENDING e só vira ACTIVE com o quorum.
+            status="PENDING",
         )
         self.leases[lease.lease_id] = lease
-        self._event("SUBSTITUTION_CREATED", now, lease_id=lease.lease_id, failed_region_id=failed_region_id,
+        self._event("SUBSTITUTION_CREATED", now,
+                    pending={"kind": "SUBSTITUTION_CREATED", "lease_id": lease.lease_id},
+                    lease_id=lease.lease_id, failed_region_id=failed_region_id,
                     substitutes=lease.substitute_region_ids, coverage=coverage)
-        return deepcopy(lease)
+        # Com quorum 1 a autora já satisfaz a exigência e a tranca libera na hora.
+        self._sweep(now)
+        return deepcopy(self.leases[lease.lease_id])
 
     def revoke_substitutions(self, failed_region_id: str, now: datetime | None = None,
                              reason: str = "administrative") -> int:
         now = now or utc_now()
         changed = 0
         for lease in self.leases.values():
-            if lease.failed_region_id == failed_region_id and lease.status == "ACTIVE":
+            if lease.failed_region_id == failed_region_id and lease.status in {"ACTIVE", "PENDING"}:
                 lease.status = "REVOKED"
                 lease.reason = reason
                 changed += 1
@@ -418,53 +545,268 @@ class OrganismRegistryReplica:
         payload = validate_registry_event_envelope(message, self.trusted_identities, now)
         if payload["organism_id"] != self.organism_id:
             raise ValueError("event belongs to another organism")
+        signer = message["auth"]["replica_id"]
+        if not self.membership.is_eligible(signer):
+            raise ValueError("event signed by non-member or revoked key")
         if message["message_id"] in self.received_event_ids:
             raise ValueError("duplicate registry event")
         self.received_event_ids.add(message["message_id"])
         event = RegistryEvent(**payload["event"])
         self.clock.observe(event.logical_clock)
         self.events.append(event)
+        self._events_by_id[event.event_id] = event
+        if event.critical:
+            self._confirmation_deadlines.setdefault(
+                event.event_id,
+                _iso(_parse(event.at) + timedelta(seconds=self.membership.confirmation_ttl_seconds)))
+            self._confirmation_states.setdefault(event.event_id, CONFIRMATION_PENDING)
+            self._persist_state(event.event_id)
         return event
 
+    # ------------------------------------------------------------------ governança
+
+    def _eligible_votes(self, event_id: str) -> tuple[Set[str], Set[str]]:
+        confirmers = {rid for rid in self.confirmations.get(event_id, set())
+                      if self.membership.is_eligible(rid)}
+        rejecters = {rid for rid in self.rejections.get(event_id, set())
+                     if self.membership.is_eligible(rid)}
+        return confirmers, rejecters
+
+    def _evaluate_state(self, event_id: str, now: datetime | None = None) -> str:
+        """Estado da confirmação. Decisões tomadas são finais (estado épegoso)."""
+        stored = self._confirmation_states.get(event_id, CONFIRMATION_PENDING)
+        if stored in {CONFIRMATION_CONFIRMED, CONFIRMATION_REJECTED, CONFIRMATION_EXPIRED}:
+            return stored
+        event = self._events_by_id.get(event_id)
+        if event is None or not event.critical:
+            return stored
+        confirmers, rejecters = self._eligible_votes(event_id)
+        quorum = self.membership.quorum_for(event.event_type)
+        if len(confirmers) >= quorum:
+            return CONFIRMATION_CONFIRMED
+        if len(rejecters) >= quorum:
+            return CONFIRMATION_REJECTED
+        deadline = self._confirmation_deadlines.get(event_id)
+        if now is not None and deadline and now.astimezone(timezone.utc) > _parse(deadline):
+            return CONFIRMATION_EXPIRED
+        return CONFIRMATION_PENDING
+
+    def _record_state(self, event_id: str, state: str, now: datetime) -> None:
+        self._confirmation_states[event_id] = state
+        self._confirmation_decisions[event_id] = _iso(now)
+        self._persist_state(event_id)
+
+    def refresh_governance(self, now: datetime | None = None) -> None:
+        """Aplica a tranca estrutural: publica o que foi confirmado, retem o resto."""
+        self._sweep(now or utc_now())
+
+    def _sweep(self, now: datetime) -> None:
+        for event_id, change in list(self.pending_changes.items()):
+            if change.state != CONFIRMATION_PENDING:
+                continue
+            state = self._evaluate_state(event_id, now)
+            if state == CONFIRMATION_PENDING:
+                continue
+            change.state = state
+            change.decided_at = _iso(now)
+            change.applied = self._apply_change(change, now) if state == CONFIRMATION_CONFIRMED else False
+            if state != CONFIRMATION_CONFIRMED and change.kind == "SUBSTITUTION_CREATED":
+                # Sem quorum a concessão morre como PENDING e jamais é usada.
+                lease = self.leases.get(str((change.payload or {}).get("lease_id", "")))
+                if lease is not None and lease.status == "PENDING":
+                    lease.status = state
+                    lease.reason = "quorum_not_reached"
+            if self.store is not None:
+                self.store.save_pending_change(change.row())
+            self._record_state(event_id, state, now)
+            if state == CONFIRMATION_CONFIRMED:
+                kind = "STRUCTURE_APPLIED" if change.applied else "STRUCTURE_SKIPPED"
+                self._event(kind, now, event_id=event_id, change=change.kind,
+                            applied=change.applied)
+            else:
+                self._event(f"CONFIRMATION_{state}", now, event_id=event_id, change=change.kind)
+
+    def _apply_change(self, change: PendingChange, now: datetime) -> bool:
+        payload = change.payload or {}
+        if change.kind == "SUBSTITUTION_CREATED":
+            lease = self.leases.get(str(payload.get("lease_id", "")))
+            if lease is None or lease.status != "PENDING":
+                return False
+            lease.status = "ACTIVE"
+            lease.reason = "confirmed_structural_change"
+            return True
+        if change.kind in {"REGION_SPLIT", "REGION_MERGE"}:
+            sources = [str(x) for x in payload.get("source_region_ids", [])]
+            if not sources or any(sid not in self.records for sid in sources):
+                return False
+            if payload.get("retire_sources"):
+                for sid in sources:
+                    retiring = deepcopy(self.records[sid].region)
+                    retiring.state = "RETIRED"
+                    self.publish_region(retiring, now)
+            for raw in payload.get("regions", []):
+                region = Region(**raw)
+                if region.organism_id != self.organism_id:
+                    return False
+                self.publish_region(region, now)
+            return True
+        return False
+
     def create_confirmation(self, event: RegistryEvent, destination: str,
-                            now: datetime | None = None) -> dict:
+                            now: datetime | None = None,
+                            decision: str = DECISION_CONFIRM) -> dict:
         now = now or utc_now()
         if not event.critical:
             raise ValueError("only critical events require distributed confirmation")
+        if decision not in DECISIONS:
+            raise ValueError(f"unsupported decision: {decision}")
+        if not self.membership.is_eligible(self.replica_id):
+            raise ValueError("replica is not an active member and cannot vote")
+        if self._evaluate_state(event.event_id, now) != CONFIRMATION_PENDING:
+            raise ValueError("confirmation window is closed")
         logical_clock = self.clock.tick()
         return registry_confirmation_envelope(
             source=self.replica_id, destination=destination, organism_id=self.organism_id,
             event_id=event.event_id, event_digest=event.digest, logical_clock=logical_clock,
-            identity=self.identity, now=now,
+            identity=self.identity, now=now, decision=decision,
         )
 
     def ingest_confirmation(self, message: dict, now: datetime | None = None) -> bool:
+        """Recebe um voto assinado. Retorna True somente quando o quorum de CONFIRM se atinge."""
         now = now or utc_now()
         payload = validate_registry_confirmation_envelope(message, self.trusted_identities, now)
         if payload["organism_id"] != self.organism_id:
             raise ValueError("confirmation belongs to another organism")
-        event = next((e for e in self.events if e.event_id == payload["event_id"]), None)
+        event = self._events_by_id.get(payload["event_id"])
         if event is None or event.digest != payload["event_digest"] or not event.critical:
             raise ValueError("confirmation does not match a critical event")
         confirmer = payload["confirmer_id"]
-        voters = self.confirmations.setdefault(event.event_id, set())
+        if not self.membership.is_eligible(confirmer):
+            raise ValueError("confirmation from non-member or revoked key")
+        state = self._evaluate_state(event.event_id, now)
+        if state != CONFIRMATION_PENDING:
+            raise ValueError(f"confirmation window closed: {state}")
+        reject = payload["decision"] == DECISION_REJECT
+        bucket = self.rejections if reject else self.confirmations
+        opposite = self.confirmations if reject else self.rejections
+        voters = bucket.setdefault(event.event_id, set())
         if confirmer in voters:
             raise ValueError("duplicate confirmer")
+        if confirmer in opposite.get(event.event_id, set()):
+            raise ValueError("confirmer already voted differently")
         self.clock.observe(int(payload["logical_clock"]))
         voters.add(confirmer)
         self.confirmation_envelopes.setdefault(event.event_id, []).append(message)
+        new_state = self._evaluate_state(event.event_id, now)
+        if new_state != CONFIRMATION_PENDING:
+            self._confirmation_states[event.event_id] = new_state
+            self._confirmation_decisions[event.event_id] = _iso(now)
         if self.store is not None:
-            self.store.save_confirmation(event.event_id, confirmer, int(payload["logical_clock"]), message)
-        return len(voters) >= self.confirmation_quorum
+            self.store.save_confirmation_with_state(
+                event.event_id, confirmer, int(payload["logical_clock"]), message,
+                self._state_row(event.event_id), rejection=reject)
+        if new_state == CONFIRMATION_PENDING:
+            return False
+        # Quorum atingido: libera (ou rejeita) a mudança estrutural retida.
+        self._sweep(now)
+        return new_state == CONFIRMATION_CONFIRMED
 
-    def confirmation_status(self, event_id: str) -> dict:
-        voters = sorted(self.confirmations.get(event_id, set()))
-        return {"event_id": event_id, "confirmers": voters, "count": len(voters),
-                "quorum": self.confirmation_quorum,
-                "confirmed": len(voters) >= self.confirmation_quorum}
+    def confirmation_status(self, event_id: str, now: datetime | None = None) -> dict:
+        if now is not None:
+            self._sweep(now)
+        event = self._events_by_id.get(event_id)
+        quorum = (self.membership.quorum_for(event.event_type) if event
+                  else self.membership.default_quorum)
+        confirmers, rejecters = self._eligible_votes(event_id)
+        state = self._evaluate_state(event_id, now)
+        return {"event_id": event_id, "confirmers": sorted(confirmers),
+                "rejections": sorted(rejecters), "count": len(confirmers),
+                "quorum": quorum, "confirmed": state == CONFIRMATION_CONFIRMED,
+                "state": state, "deadline": self._confirmation_deadlines.get(event_id, ""),
+                "decided_at": self._confirmation_decisions.get(event_id)}
+
+    def set_membership(self, signed_policy: dict, now: datetime | None = None) -> MembershipPolicy:
+        """Adota uma nova política de membros assinada por um membro ativo."""
+        now = now or utc_now()
+        signer, policy = decode_membership_policy_envelope(
+            signed_policy, self.trusted_identities,
+            organism_id=self.organism_id, previous_digest=self.membership.digest())
+        if not self.membership.is_eligible(signer):
+            raise ValueError("membership change must be signed by an active member")
+        if policy.organism_id != self.organism_id:
+            raise ValueError("membership policy belongs to another organism")
+        self.membership = policy
+        self.confirmation_quorum = policy.default_quorum
+        if policy.declared:
+            # A política é a raiz de confiança: adiciona chaves novas, nunca remove.
+            # Chave revogada continua verificável, mas deixa de ser *elegível*.
+            for pid in policy.active_member_ids():
+                self.trusted_identities.setdefault(pid, policy.public_key_of(pid))
+        # Votos de quem saiu da política deixam de contar a partir de agora.
+        for event_id, voters in list(self.confirmations.items()):
+            self.confirmations[event_id] = {v for v in voters if policy.is_eligible(v)}
+        for event_id, voters in list(self.rejections.items()):
+            self.rejections[event_id] = {v for v in voters if policy.is_eligible(v)}
+        self._revalidate_states()
+        self._event("MEMBERSHIP_CHANGED", now, version=policy.version, digest=policy.digest(),
+                    signer=signer, members=policy.active_member_ids(),
+                    revoked=sorted(r for r, m in policy.members.items() if m.status != "ACTIVE"))
+        self._sweep(now)
+        return policy
+
+    # ------------------------------------------------- mudanças estruturais retidas
+
+    def propose_split(self, region_id: str, resulting_regions: List[Region],
+                      now: datetime | None = None, reason: str = "persistent_domain_bimodality",
+                      metrics: Dict[str, float] | None = None) -> RegistryEvent:
+        """Propõe a divisão de uma região. Nada é publicado antes do quorum."""
+        now = now or utc_now()
+        if region_id not in self.records:
+            raise KeyError(region_id)
+        regions = [deepcopy(r) for r in resulting_regions]
+        if not regions:
+            raise ValueError("split requires at least one resulting region")
+        for region in regions:
+            if region.organism_id != self.organism_id:
+                raise ValueError("region belongs to another organism")
+            region.validate()
+        payload = {"kind": "REGION_SPLIT", "source_region_ids": [region_id],
+                   "regions": [r.to_dict() for r in regions], "retire_sources": True}
+        event = self._event("REGION_SPLIT", now, pending=payload,
+                            source_region_ids=[region_id],
+                            result_region_ids=[r.region_id for r in regions],
+                            reason=reason, metrics=metrics or {})
+        self._sweep(now)
+        return event
+
+    def propose_merge(self, source_region_ids: List[str], merged_region: Region,
+                      now: datetime | None = None, reason: str = "high_functional_affinity",
+                      metrics: Dict[str, float] | None = None) -> RegistryEvent:
+        """Propõe a fusão de regiões. Nada é publicado antes do quorum."""
+        now = now or utc_now()
+        sources = list(source_region_ids)
+        if len(sources) < 2:
+            raise ValueError("merge requires at least two source regions")
+        for sid in sources:
+            if sid not in self.records:
+                raise KeyError(sid)
+        merged = deepcopy(merged_region)
+        if merged.organism_id != self.organism_id:
+            raise ValueError("region belongs to another organism")
+        merged.validate()
+        payload = {"kind": "REGION_MERGE", "source_region_ids": sources,
+                   "regions": [merged.to_dict()], "retire_sources": True}
+        event = self._event("REGION_MERGE", now, pending=payload,
+                            source_region_ids=sources,
+                            result_region_ids=[merged.region_id],
+                            reason=reason, metrics=metrics or {})
+        self._sweep(now)
+        return event
 
     def route_for(self, region_id: str, now: datetime | None = None) -> List[str]:
         now = now or utc_now()
+        # Libera primeiro o que já foi confirmado; só depois avalia roteamento.
+        self._sweep(now)
         self.expire_leases(now)
         region = self.records[region_id].region
         if region.state != "DEGRADED":

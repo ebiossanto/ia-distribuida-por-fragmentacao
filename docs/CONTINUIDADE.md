@@ -3,15 +3,15 @@
 > Objetivo: qualquer pessoa (incluindo um eu futuro sem memória do projeto)
 > **retomar o trabalho em menos de 15 minutos**, sem perguntas.
 
-**Última verificação:** 13/10/2026 — suíte completa verde (41 testes) e todos os
+**Última verificação:** 14/10/2026 — suíte completa verde (94 testes) e todos os
 experimentos executando no ambiente descrito abaixo.
 
 ---
 
 ## 1. Onde paramos
 
-A rodada **P0.7 está concluída e validada**. O projeto saiu da fase de desenho e
-entrou na fase de infraestrutura consolidada:
+A rodada **P0.8 está concluída e validada**. O projeto saiu da fase de desenho e
+entrou na fase de infraestrutura consolidada **com governança**:
 
 ```text
 ✔ Célula neural mínima funcionando e testada
@@ -22,6 +22,9 @@ entrou na fase de infraestrutura consolidada:
 ✔ Persistência transacional com rollback e outbox
 ✔ Identidade criptográfica individual e relógio lógico
 ✔ Confirmação distribuída de eventos críticos
+✔ Governança: política de membros versionada/assinada, estados
+  PENDING/CONFIRMED/REJECTED/EXPIRED, quorum por evento e tranca estrutural
+✔ Canais experimentais (estego, ICMP, varredura explícita) auditados
 
 ✘ Nenhum modelo treinado          ✘ Nenhuma rede real (tudo em processo único)
 ✘ Nenhum aprendizado conjunto     ✘ Nenhum hardware
@@ -40,8 +43,8 @@ aprendizado real dentro dela.** Essa é a mudança de fase que o ROADMAP descrev
 | Python | 3.12.10 |
 | git | 2.55.0 |
 | Dependência | `cryptography` 50.0.2 (`pip install -r requirements.txt`) |
-| Testes | `Ran 41 tests … OK` |
-| Experimentos | 5 de 5 executando e emitindo JSON |
+| Testes | `Ran 94 tests … OK` |
+| Experimentos | 6 de 6 executando e emitindo JSON |
 | Demo principal | `python -m ncap_p0 --cells 16 --seed 42` OK |
 
 Nenhum serviço externo é necessário: **sem banco de servidor, sem broker, sem
@@ -61,16 +64,16 @@ python -m pip install -r requirements.txt
 
 # 3. provar que o ambiente está íntegro
 python -m unittest discover -s tests -v
-#   esperado: Ran 41 tests ... OK
+#   esperado: Ran 94 tests ... OK
 
 # 4. ver o sistema de pé
 python -m ncap_p0 --cells 16 --seed 42
-python -m experiments.distributed_confirmation
-#   esperado: ... "confirmed": true
+python -m experiments.governance_lifecycle
+#   esperado: ... "quorum_fechado": true
 ```
 
 Se os passos 3 e 4 passarem, o repositório está saudável e você pode ir direto
-para `ROADMAP.md` e começar a rodada **P0.8**.
+para `ROADMAP.md` e começar a rodada **P0.9**.
 
 ### Checagem de sanidade adicional
 
@@ -79,6 +82,7 @@ python -m experiments.group_formation
 python -m experiments.region_formation
 python -m experiments.organism_registry
 python -m experiments.persistent_registry
+python -m experiments.distributed_confirmation
 ```
 
 Todos devem terminar com JSON válido (último caractere `}`).
@@ -109,11 +113,11 @@ na mesma rodada.
 Antes de escrever a primeira linha da próxima rodada:
 
 - [ ] Repositório clonado e dependência instalada
-- [ ] 41 testes verdes
+- [ ] 94 testes verdes
 - [ ] Demonstração principal executa
 - [ ] `CHANGELOG.md` lido até o fim (entender o que existe)
 - [ ] `ROADMAP.md` — rodada atual identificada e tarefas copiadas
-- [ ] Branch da rodada criada: `git checkout -b rodada/p0.8`
+- [ ] Branch da rodada criada: `git checkout -b rodada/p0.9`
 - [ ] Data e ambiente anotados no topo de `CONTINUIDADE.md`
 
 Ao **fechar** a rodada:
@@ -130,13 +134,13 @@ Ao **fechar** a rodada:
 
 ## 6. Pendências que bloqueiam o próximo passo
 
-Nenhuma pendência **bloqueia** o início da P0.8. As que existem estão listadas em
+Nenhuma pendência **bloqueia** o início da P0.9. As que existem estão listadas em
 `DESENVOLVIMENTO.md` → "Dívida técnica conhecida". As duas mais relevantes para
 quem retoma:
 
-1. **CI recém-criado (13/10/2026).** Ele roda a suíte em Python 3.10/3.11/3.12 a
-   cada push; enquanto ele não estiver verde no GitHub, a verificação manual do
-   passo 3 continua obrigatória em toda sessão de trabalho.
+1. **Rotação de chave com sobreposição** ficou de fora da P0.8 (a revogação
+   entrou). Ela só é mensurável com mensagens em trânsito entre processos, por
+   isso está ancorada na P0.9.
 2. **As mensagens organizacionais desenhadas (`TASK_OFFER`, `TASK_BID`,
    `GROUP_PROPOSE`, …) não foram implementadas.** O planejamento está no diário
    original (`historico/ideia/`); a implementação é tarefa da P0.9.
@@ -147,10 +151,12 @@ quem retoma:
 
 - **Chave HMAC compartilhada** ainda autentica mensagens operacionais do runtime;
   os eventos organizacionais já usam Ed25519. Antes de qualquer ambiente real,
-  unificar e implementar rotação/revogação (tarefa P0.8).
-- **Nada de esteganografia, ICMP ou auto-replicação.** Se aparecer a tentação,
-  ler `DESENVOLVIMENTO.md` → "Limites de segurança". Isso é decisão de projeto,
-  não restrição temporária.
+  unificar (a revogação de membros já existe desde a P0.8; falta a rotação).
+- **Canais experimentais são ferramentas, não recursos do sistema.**
+  Esteganografia, ICMP e varredura explícita existem desde a P0.8 em
+  `ncap_p0/channels/`, atrás de `ChannelAuthorization` nomeada e auditável. Elas
+  **não** podem ser usadas como evidência da hipótese central, e nada no núcleo
+  as importa. Auto-instalação e replicação automática seguem fora de escopo.
 - **A hipótese não foi provada nem refutada.** Hoje temos infraestrutura testada,
   não evidência de inteligência emergente. Qualquer afirmação pública do projeto
   deve refletir isso.
@@ -163,7 +169,8 @@ quem retoma:
 
 | Data | Rodada | Sitação | Verificação |
 |---|---|---|---|
-| 13/10/2026 | P0.7 | Concluída; repositório e docs criados | 41 testes OK, 6 experimentos OK |
+| 14/10/2026 | P0.8 | Governança concluída; canais experimentais incluídos | 94 testes OK, 6 experimentos OK |
+| 13/10/2026 | P0.7 | Concluída; repositório e docs criados | 41 testes OK, 5 experimentos OK |
 | (anterior) | P0 – P0.6 | Concluídas | 6 → 31 testes (ver `CHANGELOG.md`) |
 
 *Atualize esta tabela a cada fechamento de rodada.*

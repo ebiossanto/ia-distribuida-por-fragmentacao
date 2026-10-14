@@ -24,14 +24,17 @@ def registry_event_envelope(*, source: str, organism_id: str, event: Any,
 
 def registry_confirmation_envelope(*, source: str, destination: str, organism_id: str,
                                    event_id: str, event_digest: str, logical_clock: int,
-                                   identity: ReplicaIdentity, now: datetime) -> dict:
+                                   identity: ReplicaIdentity, now: datetime,
+                                   decision: str = "CONFIRM") -> dict:
+    if decision not in ("CONFIRM", "REJECT"):
+        raise ValueError(f"unsupported confirmation decision: {decision}")
     payload = {
         "organism_id": organism_id,
         "event_id": event_id,
         "event_digest": event_digest,
         "confirmer_id": identity.replica_id,
         "logical_clock": logical_clock,
-        "decision": "CONFIRM",
+        "decision": decision,
     }
     src = source if source.startswith("cell-") else f"cell-{source}"
     dst = destination if destination.startswith("cell-") else f"cell-{destination}"
@@ -62,7 +65,7 @@ def validate_registry_event_envelope(message: dict, trusted_identities: dict[str
 def validate_registry_confirmation_envelope(message: dict, trusted_identities: dict[str, bytes], now: datetime) -> dict:
     payload = validate_signed_organizational_envelope(message, trusted_identities, now, REGISTRY_CONFIRMATION_TYPE)
     required = {"event_id", "event_digest", "confirmer_id", "logical_clock", "decision"}
-    if not required.issubset(payload) or payload["decision"] != "CONFIRM":
+    if not required.issubset(payload) or payload["decision"] not in ("CONFIRM", "REJECT"):
         raise ValueError("invalid confirmation payload")
     if message["auth"]["replica_id"] != payload["confirmer_id"]:
         raise ValueError("confirmation signer mismatch")

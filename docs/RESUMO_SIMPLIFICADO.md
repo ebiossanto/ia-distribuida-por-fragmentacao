@@ -26,7 +26,7 @@ em um microcontrolador), e a inteligência útil vem da **conexão entre elas**.
 
 ## O que já está pronto (hoje)
 
-O trabalho já passou da fase de desenho: existe **código funcionando, com 41 testes
+O trabalho já passou da fase de desenho: existe **código funcionando, com 94 testes
 automatizados aprovados** e experimentos reproduzíveis.
 
 1. **Célula mínima** — uma rede neural pequena (16→16→8) escrita em Python puro,
@@ -47,6 +47,17 @@ automatizados aprovados** e experimentos reproduzíveis.
    pela metade.
 9. **Voto distribuído** — eventos críticos (degradação, substituição, divisão, fusão)
    só valem depois que **réplicas distintas e identificadas** confirmam.
+10. **Governança** — uma lista de membros **assinada e versionada** decide quem vota e
+    com que quorum; cada votação tem estado formal (`PENDENTE`, `CONFIRMADA`,
+    `REJEITADA`, `EXPIRADA`). Divisões, fusões e substituições ficam **retidas** até
+    o quorum fechar: uma célula sozinha não reorganiza a rede. Quem é revogado perde
+    o voto na hora.
+
+Também existem **ferramentas de laboratório** para medir transporte alternativo
+(esteganografia em PNG, ICMP entre dois hosts declarados, varredura explícita).
+Elas funcionam **só** com uma autorização nomeada (operador, propósito e alcance
+escritos à mão) e são auditadas a cada uso — nunca são usadas pelo núcleo nem
+servem de evidência da hipótese.
 
 ## O que ainda NÃO existe
 
@@ -60,15 +71,13 @@ automatizados aprovados** e experimentos reproduzíveis.
 
 ## As próximas etapas (em ordem)
 
-1. **Fechar a governança** — quem entra na rede, rotação de chaves, estados formais
-   de confirmação, e exigir voto **antes** de mudanças estruturais.
-2. **Sair do processo único** — descoberta em rede local (mDNS) e mensageria real
-   (MQTT 5) num laboratório controlado.
-3. **Medir a escala** — 100, 1.000 e 10.000 células, com métricas de latência,
+1. **Sair do processo único** — descoberta em rede local (mDNS) e mensageria real
+   (MQTT 5) num laboratório controlado, mais rotação de chaves.
+2. **Medir a escala** — 100, 1.000 e 10.000 células, com métricas de latência,
    memória, bytes e acurácia.
-4. **Fazer aprender junto** — treino local + agregação de atualizações, comparado
+3. **Fazer aprender junto** — treino local + agregação de atualizações, comparado
    contra um modelo centralizado equivalente.
-5. **Ir para o hardware** — núcleo de inferência em C++/Rust e a primeira célula
+4. **Ir para o hardware** — núcleo de inferência em C++/Rust e a primeira célula
    física em ESP32.
 
 ## A pergunta que o projeto quer responder

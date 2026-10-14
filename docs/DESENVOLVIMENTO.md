@@ -67,11 +67,20 @@ transporte real ou por um núcleo embarcado sem reescrever o núcleo neural.
 | `ncap_p0/organization/models.py` | `CellProfile`, `CompetenceVector`, `ResourceProfile`, `Group`, `Region` |
 | `ncap_p0/organization/grouping.py` | Afinidade célula↔célula e formação de grupos |
 | `ncap_p0/organization/regions.py` | Afinidade grupo↔grupo, regiões, `split_region`, `merge_regions` |
-| `ncap_p0/organization/organism.py` | Registro replicado, snapshots, degradação, substituição, quorum |
+| `ncap_p0/organization/organism.py` | Registro replicado, snapshots, degradação, substituição, quorum, tranca estrutural (`PendingChange`) |
+| `ncap_p0/organization/membership.py` | `MembershipPolicy` versionada/assinada, estados de confirmação, elegibilidade, quorum por evento |
 | `ncap_p0/organization/persistence.py` | SQLite (WAL), `registry_state`, `registry_events`, `ncap_outbox`, `event_confirmations` |
 | `ncap_p0/organization/identity.py` | `ReplicaIdentity` Ed25519, `key_id`, confiança explícita |
 | `ncap_p0/organization/logical_clock.py` | Relógio de Lamport |
 | `ncap_p0/organization/event_envelope.py` | Envelope de evento/assinatura e validação no receptor |
+| `ncap_p0/channels/authorization.py` | `ChannelAuthorization` (operador, propósito, alcance, auditoria) — portão dos canais experimentais |
+| `ncap_p0/channels/steganography.py` | Embute/extrai envelope NCAP nos LSB de um PNG |
+| `ncap_p0/channels/png_lsb.py` | Codec PNG mínimo (biblioteca padrão) + leitura/escrita de LSB |
+| `ncap_p0/channels/icmp_channel.py` | Ping (heartbeat) e envio de envelope NCAP em eco ICMP, só com peers declarados |
+| `ncap_p0/channels/network_discovery.py` | Prova TCP nos alvos declarados na autorização |
+
+> `ncap_p0/channels/` está **fora do caminho de execução**: nada no runtime, na
+> organização ou nos experimentos de referência importa esses módulos.
 
 ---
 
@@ -209,7 +218,9 @@ desconhecido → documentação → schema.
 | D7 | Estado/evento/outbox numa transação | Eliminar estados inconsistentes | Exige SQLite; sem modo "memória" para o registro |
 | D8 | Evento não altera estado | Evitar que mensagem fora de ordem reescreva o mapa | Convergência só por snapshot versionado |
 | D9 | `unittest` e dependência única | Reproduzibilidade em máquina limpa | Menos conforto que pytest |
-| D10 | Nada de esteganografia/ICMP/auto-replicação | Manter o projeto auditável e legítimo | Fora do escopo permanentemente |
+| D10 | Nada de ocultação/auto-replicação **no núcleo** | Manter o projeto auditável e legítimo | Núcleo segue limpo; os canais experimentais são um pacote separado (D12) |
+| D11 | Mudança estrutural só com quorum (tranca) | Uma célula não decide sozinha dividir/fundir/substituir | Substituição nasce `PENDING`; `default_quorum=1` restaura o efeito imediato |
+| D12 | Esteganografia/ICMP/varredura como **ferramentas de laboratório** atrás de autorização explícita | Revisão de D10 pedida pelo autor em 14/10/2026 | `ncap_p0/channels/` com `ChannelAuthorization` auditável; nunca usado pelo núcleo nem como evidência da hipótese |
 
 ---
 
@@ -219,9 +230,13 @@ Válidos para **todas** as rodadas futuras:
 
 - sem auto-instalação, sem persistência não autorizada;
 - sem replicação automática entre máquinas;
-- sem ocultação em arquivos, sem esteganografia;
-- sem ICMP como canal de dados;
-- sem varredura de rede, sem sockets não declarados;
+- sem ocultação nem ICMP como **canal do sistema**: desde a P0.8 existem
+  esteganografia, ICMP e varredura apenas como ferramentas de laboratório em
+  `ncap_p0/channels/`, atrás de `ChannelAuthorization` nomeada (operador +
+  propósito), com alcance host a host, sem CIDR/curinga, e auditoria
+  obrigatória em cada operação — inclusive as recusadas. Ver
+  `docs/CANAIS_EXPERIMENTAIS.md`;
+- nenhum experimento da hipótese pode usar canal experimental como evidência;
 - lista explícita de dispositivos permitidos;
 - limites de CPU, memória, largura de banda e saltos;
 - logs estruturados e desligamento global.

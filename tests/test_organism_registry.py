@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 from ncap_p0.organization import (
     Group, RegionFormationConfig, RegistryPolicy, OrganismRegistryReplica,
-    build_region, gossip_round,
+    build_region, gossip_round, registry_event_envelope,
 )
 
 NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -21,6 +21,18 @@ class OrganismRegistryTests(unittest.TestCase):
         self.replicas = [OrganismRegistryReplica(f"replica-{i}", "organism-test", self.policy) for i in range(3)]
         self.visual = region("region-vision", "vision", {"vision":.9, "spatial":.5, "logic":.2})
         self.spatial = region("region-spatial", "spatial", {"vision":.55, "spatial":.9, "logic":.3})
+        for replica in self.replicas:
+            for other in self.replicas:
+                replica.trust_replica(other.replica_id, other.identity.public_key_bytes)
+
+    def _confirm_last(self, author, confirmer, now):
+        """Entrega o último evento crítico de ``author`` a ``confirmer`` e coleta o voto."""
+        event = author.events[-1]
+        envelope = registry_event_envelope(source=author.replica_id, organism_id=author.organism_id,
+                                           event=event, identity=author.identity, now=now)
+        confirmer.ingest_event_envelope(envelope, now)
+        vote = confirmer.create_confirmation(event, author.replica_id, now)
+        return author.ingest_confirmation(vote, now)
 
     def test_gossip_converges_versioned_map(self):
         self.replicas[0].publish_region(self.visual, NOW)
@@ -56,6 +68,13 @@ class OrganismRegistryTests(unittest.TestCase):
         self._degrade()
         lease = self.replicas[2].create_substitution("region-vision", NOW+timedelta(seconds=4))
         self.assertIsNotNone(lease)
+        # P0.8: sem quorum a concessão fica PENDING e a tranca impede o roteamento.
+        self.assertEqual(self.replicas[2].leases[lease.lease_id].status, "PENDING")
+        self.assertEqual(self.replicas[2].route_for("region-vision", NOW+timedelta(seconds=5)), [])
+        # Quorum atingido: a tranca libera e o substituto passa a ser usado.
+        self.assertTrue(self._confirm_last(self.replicas[2], self.replicas[1],
+                                           NOW+timedelta(seconds=5)))
+        self.assertEqual(self.replicas[2].leases[lease.lease_id].status, "ACTIVE")
         self.assertEqual(self.replicas[2].route_for("region-vision", NOW+timedelta(seconds=5)), ["region-spatial"])
         self.assertEqual(self.replicas[2].route_for("region-vision", NOW+timedelta(seconds=20)), [])
         self.assertEqual(self.replicas[2].leases[lease.lease_id].status, "EXPIRED")

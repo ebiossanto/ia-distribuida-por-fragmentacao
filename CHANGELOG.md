@@ -3,7 +3,32 @@
 Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 Todas as versões são experimentos de pesquisa (prefixo `P0.x`) e seguem a hipótese do projeto.
 
-## [P0.7] — identidade, causalidade e confirmação distribuída (versão atual)
+## [P0.8] — governança de eventos, membros e chaves (versão atual)
+
+### Adicionado
+- `MembershipPolicy` (`ncap_p0/organization/membership.py`): política de membros **versionada**, **encadeada** por digest da versão anterior e **assinada** com Ed25519.
+- Quorum por tipo de evento (`quorum_by_event`) limitado ao número de membros ativos; `default_quorum` como padrão.
+- Estados formais de confirmação `PENDING → CONFIRMED | REJECTED | EXPIRED`, com `deadline` e `decided_at`, persistidos nas tabelas `confirmation_states` e `event_rejections`.
+- Voto explícito de rejeição (`create_confirmation(..., decision="REJECT")`).
+- **Tranca estrutural** (`PendingChange`): `SUBSTITUTION_CREATED`, `REGION_SPLIT` e `REGION_MERGE` só têm efeito após o quorum; antes disso ficam `PENDING` e reversíveis.
+- Propostas `propose_split` e `propose_merge` no registro do organismo.
+- Revogação de membro (`with_revoked`) com elegibilidade imediata; voto de membro revogado descartado inclusive via snapshot/restauração.
+- Eventos de auditoria `MEMBERSHIP_CHANGED`, `STRUCTURE_APPLIED`, `STRUCTURE_SKIPPED`, `CONFIRMATION_REJECTED`, `CONFIRMATION_EXPIRED`.
+- Pacote `ncap_p0/channels/` com **canais experimentais** (a pedido do autor): esteganografia LSB em PNG (`steganography.py` + codec próprio `png_lsb.py`), canal ICMP com peers declarados (`icmp_channel.py`) e descoberta por varredura explícita (`network_discovery.py`), todos atrás de `ChannelAuthorization` nomeada e auditável.
+- Docs `docs/GOVERNANCIA_EVENTOS.md` e `docs/CANAIS_EXPERIMENTAIS.md`.
+
+### Mudança de comportamento
+- A concessão de substituição funcional **nasce `PENDING`** e só passa a `ACTIVE` com o quorum. Para o efeito imediato (comportamento da P0.7), use `default_quorum=1`.
+- `confirmation_status(event_id, now=None)` ganhou os campos `state`, `rejections`, `deadline` e `decided_at`. Sem `now` a consulta é leitura pura (não avalia expiração).
+
+### Validação
+- 94 testes automatizados aprovados (41 → 94).
+- Experimentos `python -m experiments.governance_lifecycle` e `python -m experiments.organism_registry`.
+
+### Não implementado nesta rodada
+- Rotação de chave com sobreposição de duas chaves válidas: adiada para a P0.9 (a sobreposição só é mensurável com mensagens em trânsito entre processos). A revogação está entregue.
+
+## [P0.7] — identidade, causalidade e confirmação distribuída
 
 ### Adicionado
 - Identidade Ed25519 por réplica, persistida em SQLite e recuperada após reinício.
@@ -86,6 +111,13 @@ Todas as versões são experimentos de pesquisa (prefixo `P0.x`) e seguem a hip�
 
 ## Não incluído (por decisão de engenharia)
 
-Esteganografia, ICMP como canal de dados, auto-instalação, replicação automática
-entre máquinas e persistência não autorizada **não fazem parte** deste projeto.
-Ver `docs/DESENVOLVIMENTO.md` → "Limites de segurança".
+Auto-instalação, replicação automática entre máquinas, persistência não
+autorizada e **varredura ampla/descoberta automática da rede** não fazem parte
+deste projeto.
+
+Esteganografia, ICMP como canal e varredura explícita **foram incluídos em
+14/10/2026 como ferramentas de laboratório** (`ncap_p0/channels/`), a pedido do
+autor, atrás de `ChannelAuthorization` nomeada, com alcance host a host e
+auditoria obrigatória. Não são parte do protocolo NCAP e não podem servir de
+evidência para a hipótese central. Ver `docs/CANAIS_EXPERIMENTAIS.md` e
+`docs/DESENVOLVIMENTO.md` → "Limites de segurança".

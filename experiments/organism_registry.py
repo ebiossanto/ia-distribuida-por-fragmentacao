@@ -5,7 +5,7 @@ import json
 
 from ncap_p0.organization import (
     Group, RegionFormationConfig, OrganismRegistryReplica, RegistryPolicy,
-    build_region, gossip_round,
+    build_region, gossip_round, registry_event_envelope,
 )
 
 
@@ -35,10 +35,27 @@ def main() -> None:
     replicas[2].evaluate_health("region-vision", now + timedelta(seconds=4))
     lease = replicas[2].create_substitution("region-vision", now + timedelta(seconds=4))
     gossip_round(replicas, now + timedelta(seconds=5))
+
+    # P0.8: a concessão nasce PENDING. Só o quorum de confirmação abre a tranca estrutural.
+    for replica in replicas:
+        for other in replicas:
+            replica.trust_replica(other.replica_id, other.identity.public_key_bytes)
+    event = replicas[2].events[-1]
+    envelope = registry_event_envelope(
+        source=replicas[2].replica_id, organism_id=replicas[2].organism_id,
+        event=event, identity=replicas[2].identity, now=now + timedelta(seconds=5))
+    replicas[1].ingest_event_envelope(envelope, now + timedelta(seconds=5))
+    vote = replicas[1].create_confirmation(event, replicas[2].replica_id, now + timedelta(seconds=5))
+    confirmed = replicas[2].ingest_confirmation(vote, now + timedelta(seconds=5))
+    status = replicas[2].confirmation_status(event.event_id, now + timedelta(seconds=5))
+
     print(json.dumps({
         "map_versions": {r.replica_id: r.map_version() for r in replicas},
         "region_states": {rid: rec.region.state for rid, rec in replicas[2].records.items()},
         "substitution": (lease.__dict__ if lease else None),
+        "confirmation": {"quorum": status["quorum"], "count": status["count"],
+                         "state": status["state"], "confirmed": confirmed},
+        "lease_status_after_vote": replicas[2].leases[lease.lease_id].status if lease else None,
         "route": replicas[2].route_for("region-vision", now + timedelta(seconds=5)),
         "events": [e.__dict__ for e in replicas[2].events],
     }, indent=2))
