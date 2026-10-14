@@ -40,3 +40,10 @@ jobs:
           python -m experiments.organism_registry > /dev/null
           python -m experiments.persistent_registry > /dev/null
           python -m experiments.distributed_confirmation > /dev/null
+          python -m experiments.governance_lifecycle > /dev/null
+          python -m experiments.regional_bft_dna > /dev/null
+          python -m experiments.view_change > /dev/null
+          python -m experiments.equivocation_proof > /dev/null
+          python -m experiments.persistent_evidence > /dev/null
+          python -m experiments.governance_partition > /dev/null
+          python -m experiments.joint_reconfiguration > /dev/null
