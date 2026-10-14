@@ -2,7 +2,24 @@
 
 > Este é o documento de **orientação de evolução**. Diz o que fazer, em que ordem,
 > com qual entrega e como saber que cada rodada terminou.
-> Estado na entrada deste roadmap: **P0.8b concluída (163 testes verdes)**.
+> Estado na entrada deste roadmap: **P0.8c concluída (186 testes verdes)**.
+
+### Sobre a numeração
+
+Este roadmap já teve **duas séries de rótulos**:
+
+| Séries | Significado |
+|---|---|
+| **P0 … P0.8c** | Rodadas **concluídas** — série original do repositório, imutável (tags `P0.7`, `P0.8`, `P0.8b`, `P0.8c`). |
+| **E1 … E4** | Rodadas **a executar** — série nova, criada em 14/10/2026 para não colidir com o ramo paralelo do autor. |
+
+**Por que E:** o ramo paralelo (gerado fora deste repositório) numerou suas próprias
+rodadas `P0.8`, `P0.9`, `P1.0` … `P1.8` — os mesmos rótulos que este roadmap usava
+para os próximos passos. Dois documentos dentro de `docs/` passaram a dizer
+`P0.9` para coisas diferentes. **Convenciona-se:** os rótulos `P0.x`/`P1.x` citados
+sem qualificador referem-se **a este repositório**; os do ramo paralelo são sempre
+citados como *"ramo P1.8"* (o doc `CONSENSO_BIZANTINO_E_DNA.md`, vindo do ramo,
+conserva os rótulos originais dele).
 
 ---
 
@@ -45,9 +62,9 @@ Nenhum requer código novo. Todos exigem cerca de **1 sessão de trabalho**.
       `docs/NCAP_0.2_ESPECIFICACAO.md`.
 - [ ] **A7. Revisar hipótese e métricas** — reler a hipótese revisada e as
       sub-hipóteses 1–7, e escrever em um documento **como cada uma será medida**
-      (é o pré-requisito científico da P1.0).
+      (é o pré-requisito científico da E2).
 - [ ] **A8. Definir "célula física" mínima** — orçamento de RAM, flash, tempo de
-      inferência e watts que a célula P2.0 deve respeitar.
+      inferência e watts que a célula E4 deve respeitar.
 
 ---
 
@@ -59,10 +76,11 @@ Nenhum requer código novo. Todos exigem cerca de **1 sessão de trabalho**.
 |---|---|---|---|---|
 | ✔ | ~~**P0.8**~~ | ~~Governança de eventos e chaves~~ *(concluída 14/10/2026)* | 1 sessão | Mudanças estruturais seguras |
 | ✔ | ~~**P0.8b**~~ | ~~Camada BFT, evidência e governança persistente~~ *(concluída 14/10/2026)* | 1 sessão | Consenso regional e prova verificável |
-| 1 | **P0.9** | Transporte real (mDNS + MQTT) e mercado de tarefas | 2–3 sessões | Múltiplos processos / máquinas |
-| 2 | **P1.0** | Escalabilidade e métricas | 2 sessões | Evidência quantitativa |
-| 3 | **P1.1** | Aprendizado distribuído | 3 sessões | Resposta à hipótese |
-| 4 | **P2.0** | Hardware: C++/Rust + ESP32 | ≥ 4 sessões | Célula no mundo real |
+| ✔ | ~~**P0.8c**~~ | ~~Votos assinados, anti-entropia e sincronização NCAP~~ *(concluída 14/10/2026)* | 1 sessão | Replicação explícita e confirmação durável |
+| 1 | **E1** | Transporte real (mDNS + MQTT) e mercado de tarefas | 2–3 sessões | Múltiplos processos / máquinas |
+| 2 | **E2** | Escalabilidade e métricas | 2 sessões | Evidência quantitativa |
+| 3 | **E3** | Aprendizado distribuído | 3 sessões | Resposta à hipótese |
+| 4 | **E4** | Hardware: C++/Rust + ESP32 | ≥ 4 sessões | Célula no mundo real |
 
 ---
 
@@ -218,14 +236,108 @@ conflitaram, prevaleceu a versão do repositório:
 - Experimentos com `uuid4()` no `proposal_id` **não são reprodutíveis byte a
   byte** entre execuções (o `proof_digest` muda a cada rodada).
 - Consenso ainda em **processo único**: um processo assina em nome de todos os
-  validadores. A validação em rede real é a P0.9.
+  validadores. A validação em rede real é a E1.
 
-**Riscos.** Renumerar o roadmap — o ramo paralelo numerou P0.8…P1.3 e criou
-quatro colisões com este roadmap (P0.8, P0.9, P1.0, P1.1).
+**Riscos.** ~~Renumerar o roadmap~~ — **resolvido na própria P0.8c**: as próximas
+rodadas passaram a série `E1…E4` (ver "Sobre a numeração" no topo deste documento).
+Resta uma única sobreposição histórica: `P0.8` significa governança aqui e camada
+BFT no ramo; os rótulos do ramo são sempre citados como *"ramo P0.8"*.
 
 ---
 
-### P0.9 — Transporte real e mercado de tarefas
+### P0.8c — Votos assinados, anti-entropia e sincronização NCAP
+
+**Objetivo.** Integrar o ramo `P1.4`…`P1.8` do autor e com isso **fechar a
+pendência nº 3** do diário ("transportar propostas e votos pelo NCAP") no caminho
+de reconfiguração, além de dar ao organismo **sincronização explícita entre
+réplicas** que perdem estado.
+
+**Por quê.** A P0.8b trouxe o consenso e a prova de má-fé, mas os votos ainda eram
+`member_id` em string: qualquer chamador local votava por qualquer membro. E uma
+réplica que reinicia perdia as ações pendentes. O ramo resolveu as duas coisas em
+cinco rodadas.
+
+**Origem do código.** Pacotes `ncap-p1.4` … `ncap-p1.8` do ramo paralelo,
+mergeados sobre a P0.8b.
+
+| Arquivo | Ação na integração |
+|---|---|
+| `joint_vote.py`, `anti_entropy.py`, `anti_entropy_ncap.py` | **Novos** — sem `MembershipPolicy`, sem conflito |
+| `governance_persistence.py` | Substituído (tabela `joint_signed_votes`) + rename reaplicado (6×) + campos `signer_id`/`signature`/`previous_public_key` **reaplicados** |
+| `joint_consensus.py` | Substituído (fluxo de voto assinado) + rename reaplicado (6×) |
+| `protocol.py` | 4 tipos novos: `JOINT_CONFIG_VOTE`, `JOINT_SYNC_SUMMARY`, `JOINT_SYNC_REQUEST`, `JOINT_SYNC_RESPONSE` |
+| `__init__.py` | Exportações somadas (mantidas as minhas) |
+| `governance.py`, `persistence.py`, `organism.py`, `byzantine.py`, `dna.py` | **Mantidos os meus** — inalterados no ramo desde o P1.3 |
+| `experiments/joint_reconfiguration.py` | Reescrito para a nova API (`vote()` foi desativado de propósito) |
+
+**Tarefas**
+
+- [x] T1. **Votos individuais assinados** *(fecha a pendência nº 3)* —
+      `joint_vote.py`: envelope `JOINT_CONFIG_VOTE` assinado em Ed25519,
+      validado por `verify_replica_envelope` + checagem de `signer mismatch`;
+      `JointConsensusManager.vote()` **lança** `"unsigned vote disabled"`, ou
+      seja, o caminho sem assinatura foi removido de fato. Tabela
+      `joint_signed_votes` grava o envelope original. *(14/10/2026)*
+- [x] T2. **Restauração de reconfiguração pendente** — ações e votos voltam
+      após reinício; expiração respeitada na restauração. *(14/10/2026)*
+- [x] T3. **Anti-entropia** — `anti_entropy.py`: comparação por `message_id`,
+      transferência mínima, divergência da política candidata detectada **antes**
+      do commit, ação desconhecida nunca criada implicitamente, idempotência.
+      *(14/10/2026)*
+- [x] T4. **Sincronização NCAP** — `anti_entropy_ncap.py`: três mensagens
+      (`JOINT_SYNC_SUMMARY` → `REQUEST` → `RESPONSE`), correlação ponta a ponta,
+      **todas assinadas e verificadas**, import idempotente, sessão de alto
+      nível. *(14/10/2026)*
+- [x] T5. **Paginação** — limites de lote, ordem determinística, proteção contra
+      loop, vínculo ao pedido original, agrupamento por ação. *(14/10/2026)*
+- [x] T6. **Cursor opaco assinado** — substitui o deslocamento numérico por
+      token Ed25519 vinculado ao snapshot congelado, com digest, expiração de
+      5 min, `batch_size` imutável e vínculo ao respondente. Resolve repetição/
+      omissão de votos sob escrita concorrente. *(14/10/2026)*
+
+**Entregáveis**
+`ncap_p0/organization/{joint_vote,anti_entropy,anti_entropy_ncap}.py` ·
+`tests/test_{joint_persistent_governance,anti_entropy_ncap,joint_anti_entropy}.py` ·
+`experiments/{anti_entropy_joint,anti_entropy_ncap}.py` ·
+`docs/{ANTI_ENTROPIA_RECONFIGURACAO,RESTAURACAO_VOTOS_CONJUNTOS_NCAP,RESUMOS_ANTI_ENTROPIA_NCAP}.md`
+· CHANGELOG, README, ROADMAP, DESENVOLVIMENTO, CONTINUIDADE · renumeração do
+roadmap · tag `P0.8c`.
+
+**Critérios de aceite — todos cumpridos em 14/10/2026**
+1. Suíte verde com ≥ 180 testes → **186 testes** (163 → 186).
+2. Nenhum teste antigo quebrado → os 163 da P0.8b seguem verdes.
+3. Caminho sem assinatura rejeitado em teste →
+   `test_unsigned_votes_rejected` (lança `RuntimeError`).
+4. Réplica reiniciada recupera a reconfiguração pendente com os envelopes
+   → `test_pending_reconfiguration_survives_restart`.
+5. Divergência de política detectada **antes** do commit
+   → `test_divergence_detected_before_commit`.
+6. Assinatura de cada mensagem de sincronismo conferida
+   → `test_unsigned_sync_message_rejected`.
+7. Cursor adulterado, expirado, trocado de pedido ou de respondente rejeitados
+   → `test_tampered_cursor_rejected`, `test_expired_cursor_rejected`,
+   `test_cursor_bound_to_request`, `test_cursor_signer_mismatch`.
+8. 14 experimentos com exit 0; demo `python -m ncap_p0` com exit 0.
+9. **Restrição do autor preservada**: nenhuma chamada a `synchronize()` dentro do
+   núcleo — só nas entradas explícitas de `anti_entropy*.py`.
+
+**Dívida técnica registrada nesta rodada**
+- O cursor embute **a lista inteira** de `message_id` — cresce linearmente com o
+  inventário. Próximo passo natural: persistir o snapshot no SQLite e emitir um
+  `snapshot_id` curto.
+- O cursor **não é vinculado ao solicitante**: só a `request_message_id`, a
+  `correlation_id` e o `signer_id` do respondente. Hoje é inofensivo (processo
+  único); **antes de ligar à rede em E1**, incluir o `replica_id` do solicitante,
+  senão um token capturado é reproduzível durante 5 minutos.
+- `GovernanceEngine.confirm()` **continua aceitando `member_id` em string** — a
+  exigência de assinatura vale no caminho de reconfiguração conjunta, não nas
+  ações de governança comuns (`REGION_SPLIT`, etc.).
+- `OrganismDNA.append()` ainda não revalida as assinaturas dos certificados.
+- Anti-entropia continua **explícita**; periodicidade/em fundo segue proibida (§D).
+
+---
+
+### E1 — Transporte real e mercado de tarefas
 
 **Objetivo.** Sair do processo único: descoberta em rede local e mensageria real,
 sem mudar o núcleo neural — provando que a camada de transporte é realmente
@@ -236,6 +348,12 @@ intercambiável.
 
 **Tarefas**
 
+- [ ] T0. **PRÉ-CONDIÇÃO DE SEGURANÇA — vincular o cursor ao solicitante**
+      (dívida da P0.8c). O cursor opaco de paginação hoje embute
+      `request_message_id`, `correlation_id` e `signer_id` do **respondente**,
+      mas não o `replica_id` de **quem pediu**. Em processo único isso é
+      inofensivo; com rede ligada, um token capturado é reproduzível durante
+      5 minutos. Fazer isso **antes** de qualquer teste em rede real.
 - [ ] T1. **Interface `Transport` concreta** — extrair a abstração já existente em
       `runtime.py` para `ncap_p0/transport/base.py` com `LoopbackTransport`,
       `UDPTransport`, `MQTTTransport`.
@@ -256,20 +374,20 @@ intercambiável.
 **Entregáveis**
 `docs/TRANSPORTE_E_DESCOBERTA.md` · pacote `ncap_p0/transport/` ·
 `tests/test_transport_udp.py`, `tests/test_task_market.py` ·
-`experiments/multi_process_pipeline.py` (≥ 3 processos na mesma máquina) · tag `P0.9`.
+`experiments/multi_process_pipeline.py` (≥ 3 processos na mesma máquina) · tag `E1`.
 
 **Critérios de aceite**
 1. Duas instâncias **de processos distintos** completam um pipeline de 3 estágios.
 2. Descoberta automática e expiração funcionam sem registro em memória.
 3. Teste de perda de broker não derruba as células (retentativa + dedup).
-4. Suíte ≥ 70 testes.
+4. Suíte ≥ 200 testes.
 
 **Riscos.** Broker fora do laboratório; portas abertas. Mitigação: lista de
 dispositivos permitidos e bridge desabilitado.
 
 ---
 
-### P1.0 — Escalabilidade e métricas
+### E2 — Escalabilidade e métricas
 
 **Objetivo.** Responder: **com quantas células o modelo degrada, e a que custo?**
 
@@ -292,8 +410,8 @@ decidem se o projeto segue ou não.
 
 **Entregáveis**
 `docs/METRICAS_E_ESCALABILIDADE.md` · `ncap_p0/benchmarks/` ·
-`experiments/scale_suite.py` · `historico/demonstracoes/P1.0_scale_*.json` ·
-relatório com números · tag `P1.0`.
+`experiments/scale_suite.py` · `historico/demonstracoes/E2_scale_*.json` ·
+relatório com números · tag `E2`.
 
 **Critérios de aceite**
 1. Curva de escalabilidade com ≥ 3 pontos por métrica.
@@ -305,7 +423,7 @@ limite de iterações.
 
 ---
 
-### P1.1 — Aprendizado distribuído (o coração científico)
+### E3 — Aprendizado distribuído (o coração científico)
 
 **Objetivo.** Pela primeira vez, as células **aprendem** e aprendem **juntas**.
 
@@ -329,7 +447,7 @@ processávamos representações fixas.
 **Entregáveis**
 `ncap_p0/learning/` · `docs/APRENDIZADO_DISTRIBUIDO.md` ·
 `tests/test_learning_and_aggregation.py` · `experiments/learning_comparison.py`
-· relatório respondendo à hipótese e às 7 sub-hipóteses · tag `P1.1`.
+· relatório respondendo à hipótese e às 7 sub-hipóteses · tag `E3`.
 
 **Critérios de aceite**
 1. Rede distribuída converge em pelo menos um problema real simples.
@@ -341,7 +459,7 @@ ampliar gradualmente.
 
 ---
 
-### P2.0 — Hardware: núcleo nativo e ESP32
+### E4 — Hardware: núcleo nativo e ESP32
 
 **Objetivo.** A **primeira célula física**, dentro do orçamento definido na A8.
 
@@ -364,7 +482,7 @@ sempre simulado.
 
 **Entregáveis**
 `native/` · `docs/CAPSULA_EMBARCADA.md` · `experiments/hardware_pipeline.py`
-· evidência de RAM/flash/latência · tag `P2.0`.
+· evidência de RAM/flash/latência · tag `E4`.
 
 **Critérios de aceite**
 1. Pipeline Python ↔ ESP32 completo e reproduzível.
@@ -393,12 +511,13 @@ sempre simulado.
 | Item | Motivo |
 |---|---|
 | Esteganografia / ICMP / varredura como **recursos do sistema** | Fora do protocolo. Desde 14/10/2026 existem apenas como **ferramentas de laboratório** em `ncap_p0/channels/`, atrás de `ChannelAuthorization` auditável — ver `docs/CANAIS_EXPERIMENTAIS.md`. Nenhum experimento da hipótese pode usar canal oculto como evidência |
-| ICMP como **transporte principal** | Só descoberta/heartbeat entre peers declarados. O transporte principal continua TCP/UDP (P0.9) |
+| ICMP como **transporte principal** | Só descoberta/heartbeat entre peers declarados. O transporte principal continua TCP/UDP (E1) |
 | Varredura ampla, CIDR, curinga ou descoberta automática da rede | O alcance é sempre uma lista escrita host a host pelo operador (teto de 32 hosts/16 portas) |
 | Auto-instalação ou replicação automática | Fora da definição de "autônomo" |
 | Persistência não autorizada | Somente com permissão do administrador |
 | Qualquer operação silenciosa | Toda operação dos canais experimentais passa por `ChannelAuthorization.audit` |
-| Consenso bizantino como pré-requisito | Só se P1.0 mostrar necessidade real |
+| **Anti-entropia periódica, em fundo ou automática** | `synchronize()` **só roda quando é chamada** (D17). Não existe timer, rotina em fundo nem `NCAPAntiEntropySession` fora das entradas explícitas de `anti_entropy*.py`. A sincronização é um **ato deliberado** de uma réplica, auditável — não um serviço de manutenção |
+| Consenso bizantino como pré-requisito | ~~Só se E2 mostrar necessidade real~~ — entregue de qualquer forma na P0.8b (`byzantine.py`), pois a reconfiguração de membros exige quorum robusto |
 | LLMs no núcleo da célula | Viola o orçamento de tamanho |
 | Fazer tudo ao mesmo tempo | **Uma rodada por vez, na ordem** |
 
@@ -416,6 +535,6 @@ Se surgir uma nova ideia durante uma rodada, aplique esta árvore antes de desvi
       SIM  → move para o topo de §A.
       NÃO  ↓
 3. Ela responde diretamente à hipótese científica?
-      SIM  → cria card para a rodada P1.1.
+      SIM  → cria card para a rodada E3.
       NÃO  → registra em "ideias futuras" e segue a rodada atual.
 ```

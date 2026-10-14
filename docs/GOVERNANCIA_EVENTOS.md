@@ -147,9 +147,10 @@ Eventos de auditoria emitidos pela governança:
 
 ## 7. O que ficou de fora
 
-- **Rotação de chave com sobreposição de duas chaves válidas** (T4 do roadmap)
-  não foi implementada nesta rodada: a revogação sim. A rotação entra na P0.9,
-  junto com o transporte real, porque a sobreposição só é útil quando há
-  mensagens em trânsito entre processos distintos.
-- **Consenso bizantino** continua fora de escopo: o quorum por tipo de evento já
-  cobre a necessidade demonstrada até aqui.
+- ~~**Rotação de chave com sobreposição de duas chaves válidas** (T4 do roadmap)~~
+  — **entregue na P0.8b** com `rotate_key(overlap_seconds=...)`: a chave anterior
+  fica aceita durante a janela de graça e sai quando ela fecha. A revogação já
+  tinha saído aqui, na P0.8.
+- ~~**Consenso bizantino**~~ — **entregue na P0.8b** (`byzantine.py`, comitê
+  regional `2f+1`) e reforçado na P0.8c. O quorum por tipo de evento desta
+  rodada continua sendo o caminho usado pelas ações de governança comuns.

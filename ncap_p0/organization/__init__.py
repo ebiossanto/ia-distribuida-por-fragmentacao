@@ -89,6 +89,16 @@ from .governance_persistence import (
 )
 from .joint_consensus import JointReconfiguration, JointConsensusManager
 
+# --- Votos assinados, anti-entropia e sincronização NCAP (ramo P0.8c / P1.4-P1.8) ---
+from .joint_vote import joint_vote_envelope, validate_joint_vote_envelope
+from .anti_entropy import (
+    PendingReconfigurationSummary, AntiEntropyPlan, AntiEntropyResult, JointAntiEntropy,
+)
+from .anti_entropy_ncap import (
+    create_summary_envelope, validate_sync_envelope, create_request_from_summary,
+    create_response_from_request, ingest_response, NCAPAntiEntropySession,
+)
+
 __all__.extend([
     "ConsensusPolicy", "Proposal", "Vote", "QuorumCertificate", "RegionalBFTCommittee",
     "DNAEntry", "OrganismDNA",
@@ -102,4 +112,8 @@ __all__.extend([
     "policy_signing_bytes", "sign_policy", "verify_policy_signature",
     "SQLiteGovernanceStore", "PersistentGovernanceEngine", "policy_to_dict", "policy_from_dict",
     "JointReconfiguration", "JointConsensusManager",
+    "joint_vote_envelope", "validate_joint_vote_envelope",
+    "PendingReconfigurationSummary", "AntiEntropyPlan", "AntiEntropyResult", "JointAntiEntropy",
+    "create_summary_envelope", "validate_sync_envelope", "create_request_from_summary",
+    "create_response_from_request", "ingest_response", "NCAPAntiEntropySession",
 ])

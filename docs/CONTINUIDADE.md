@@ -3,15 +3,16 @@
 > Objetivo: qualquer pessoa (incluindo um eu futuro sem memória do projeto)
 > **retomar o trabalho em menos de 15 minutos**, sem perguntas.
 
-**Última verificação:** 14/10/2026 — suíte completa verde (163 testes) e os 12
-experimentos executando no ambiente descrito abaixo.
+**Última verificação:** 14/10/2026 — suíte completa verde (**186 testes**) e os
+**14 experimentos** executando no ambiente descrito abaixo.
 
 ---
 
 ## 1. Onde paramos
 
-A rodada **P0.8b está concluída e validada**. O projeto saiu da fase de desenho e
-entrou na fase de infraestrutura consolidada **com governança e consenso**:
+A rodada **P0.8c está concluída e validada**. O projeto saiu da fase de desenho e
+entrou na fase de infraestrutura consolidada **com governança, consenso e
+sincronização entre réplicas**:
 
 ```text
 ✔ Célula neural mínima funcionando e testada
@@ -29,6 +30,10 @@ entrou na fase de infraestrutura consolidada **com governança e consenso**:
 ✔ Governança com journal SQLite transacional + reconfiguração conjunta
 ✔ Cada versão da política é assinada com Ed25519
 ✔ Rotação de chave com janela de sobreposição entre chaves
+✔ Votos de reconfiguração assinados (o caminho sem assinatura foi removido)
+✔ Reconfiguração pendente restaurada após reinício
+✔ Sincronização NCAP explícita entre réplicas (anti-entropia + paginação
+  com cursor opaco assinado)
 ✔ Canais experimentais (estego, ICMP, varredura explícita) auditados
 
 ✘ Nenhum modelo treinado          ✘ Nenhuma rede real (tudo em processo único)
@@ -48,8 +53,8 @@ aprendizado real dentro dela.** Essa é a mudança de fase que o ROADMAP descrev
 | Python | 3.12.10 |
 | git | 2.55.0 |
 | Dependência | `cryptography` 50.0.2 (`pip install -r requirements.txt`) |
-| Testes | `Ran 163 tests … OK` |
-| Experimentos | 12 de 12 executando e emitindo JSON |
+| Testes | `Ran 186 tests … OK` |
+| Experimentos | 14 de 14 executando e emitindo JSON |
 | Demo principal | `python -m ncap_p0 --cells 16 --seed 42` OK |
 
 Nenhum serviço externo é necessário: **sem banco de servidor, sem broker, sem
@@ -69,17 +74,19 @@ python -m pip install -r requirements.txt
 
 # 3. provar que o ambiente está íntegro
 python -m unittest discover -s tests -v
-#   esperado: Ran 163 tests ... OK
+#   esperado: Ran 186 tests ... OK
 
 # 4. ver o sistema de pé
 python -m ncap_p0 --cells 16 --seed 42
 python -m experiments.governance_lifecycle
 python -m experiments.joint_reconfiguration
 #   esperado: ... "quorum_fechado": true   e   "both_quorums": "CONFIRMED"
+#   (em joint_reconfiguration: "old_quorum_only": "PENDING" e
+#    "old_votes": ["a","b","c"] — voto não assinado é rejeitado)
 ```
 
 Se os passos 3 e 4 passarem, o repositório está saudável e você pode ir direto
-para `ROADMAP.md` e começar a rodada **P0.9**.
+para `ROADMAP.md` e começar a rodada **E1**.
 
 ### Checagem de sanidade adicional
 
@@ -94,6 +101,8 @@ python -m experiments.view_change
 python -m experiments.equivocation_proof
 python -m experiments.persistent_evidence
 python -m experiments.governance_partition
+python -m experiments.anti_entropy_joint
+python -m experiments.anti_entropy_ncap
 ```
 
 Todos devem terminar com JSON válido (último caractere `}`).
@@ -124,11 +133,11 @@ na mesma rodada.
 Antes de escrever a primeira linha da próxima rodada:
 
 - [ ] Repositório clonado e dependência instalada
-- [ ] 163 testes verdes
+- [ ] 186 testes verdes
 - [ ] Demonstração principal executa
 - [ ] `CHANGELOG.md` lido até o fim (entender o que existe)
 - [ ] `ROADMAP.md` — rodada atual identificada e tarefas copiadas
-- [ ] Branch da rodada criada: `git checkout -b rodada/p0.9`
+- [ ] Branch da rodada criada: `git checkout -b rodada/e1`
 - [ ] Data e ambiente anotados no topo de `CONTINUIDADE.md`
 
 Ao **fechar** a rodada:
@@ -138,30 +147,34 @@ Ao **fechar** a rodada:
 - [ ] Experimento novo executado e JSON salvo em `historico/demonstracoes/`
 - [ ] Pacote `.zip` salvo em `historico/pacotes/`
 - [ ] `README.md`, `CHANGELOG.md`, `ROADMAP.md` e doc da rodada atualizados
-- [ ] Tag `P0.x` criada
+- [ ] Tag da rodada criada (`P0.x` para séries concluídas, `E n` para as novas)
 - [ ] Este documento atualizado (data, números, ambiente)
 
 ---
 
 ## 6. Pendências que bloqueiam o próximo passo
 
-Nenhuma pendência **bloqueia** o início da P0.9. As que existem estão listadas em
+Nenhuma pendência **bloqueia** o início da E1. As que existem estão listadas em
 `CHANGELOG.md` → "Dívida técnica aberta" e em `DESENVOLVIMENTO.md`. As mais
 relevantes para quem retoma:
 
 1. ~~**Rotação de chave com sobreposição**~~ — **entregue na P0.8b**
    (`rotate_key(overlap_seconds=...)`).
-2. **Os votos de `GovernedAction` ainda não são criptográficos.** `confirm()`
-   aceita um `member_id` como string; falta transportar votos assinados pelo
-   NCAP (pendência nº 3 do diário do autor).
+2. ~~**Transportar votos assinados pelo NCAP** (pendência nº 3)~~ —
+   **fecha em partes na P0.8b/P0.8c.** O caminho de **reconfiguração conjunta**
+   já exige voto assinado (`vote()` lança `unsigned vote disabled`) e a
+   sincronização NCAP é assinada. **Resta aberto**: `GovernanceEngine.confirm()`
+   de ações comuns (`REGION_SPLIT`, …) continua aceitando `member_id` em string.
 3. **O consenso continua em processo único** — um processo assina em nome de
    todos os validadores. A validação com latência, perda e falhas reais é a
-   P0.9.
+   E1.
 4. **As mensagens organizacionais desenhadas (`TASK_OFFER`, `TASK_BID`,
    `GROUP_PROPOSE`, …) não foram implementadas.** O planejamento está no diário
-   original (`historico/ideia/`); a implementação é tarefa da P0.9.
-5. **Renumerar o roadmap.** O ramo paralelo do autor numerou P0.8…P1.3 e criou
-   quatro colisões com este roadmap (P0.8, P0.9, P1.0, P1.1).
+   original (`historico/ideia/`); a implementação é tarefa da E1.
+5. ~~**Renumerar o roadmap**~~ — **feito na própria P0.8c**: 53 rótulos
+   renumerados; as próximas rodadas agora são **E1…E4** (ver `ROADMAP.md` →
+   "Sobre a numeração"). Sobra a sobreposição histórica `P0.8`, resolvida por
+   convenção de escrita (rótulos do ramo sempre citados como *"ramo P0.8"*).
 
 ---
 
@@ -186,6 +199,14 @@ relevantes para quem retoma:
   deve refletir isso.
 - **`now=` explícito e semente fixa** não são detalhes: são o que torna as
   evidências comparáveis entre rodadas.
+- **O cursor de paginação não é vinculado ao solicitante** (P0.8c). Hoje é
+  inofensivo porque tudo roda em processo único; **em E1, antes de ligar à
+  rede**, incluir o `replica_id` de quem pediu — senão um token capturado é
+  reproduzível durante 5 minutos.
+- **Anti-entropia é explícita, nunca periódica.** `synchronize()` só existe em
+  `anti_entropy*.py` e só roda quando chamado; nenhuma rotina em fundo, nenhum
+  timer, nenhuma replicação automática. Isso é decisão de projeto (§D do
+  roadmap), não pendência de implementação.
 
 ---
 
@@ -193,6 +214,7 @@ relevantes para quem retoma:
 
 | Data | Rodada | Sitação | Verificação |
 |---|---|---|---|
+| 14/10/2026 | P0.8c | Votos de reconfiguração assinados, anti-entropia e sincronização NCAP integrados do ramo (P1.4–P1.8); roadmap renumerado para a série **E1…E4** | 186 testes OK, 14 experimentos OK |
 | 14/10/2026 | P0.8b | Camada BFT, DNA, evidência e governança persistente integradas do ramo paralelo; assinatura de versões de política e rotação com sobreposição entregues | 163 testes OK, 12 experimentos OK |
 | 14/10/2026 | P0.8 | Governança concluída; canais experimentais incluídos | 94 testes OK, 6 experimentos OK |
 | 13/10/2026 | P0.7 | Concluída; repositório e docs criados | 41 testes OK, 5 experimentos OK |

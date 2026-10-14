@@ -26,8 +26,8 @@ em um microcontrolador), e a inteligência útil vem da **conexão entre elas**.
 
 ## O que já está pronto (hoje)
 
-O trabalho já passou da fase de desenho: existe **código funcionando, com 163 testes
-automatizados aprovados** e 12 experimentos reproduzíveis.
+O trabalho já passou da fase de desenho: existe **código funcionando, com 186 testes
+automatizados aprovados** e 14 experimentos reproduzíveis.
 
 1. **Célula mínima** — uma rede neural pequena (16→16→8) escrita em Python puro,
    com pesos previsíveis (mesma semente ⇒ mesmo resultado).
@@ -63,6 +63,14 @@ automatizados aprovados** e 12 experimentos reproduzíveis.
 13. **Reorganização a quatro mãos** — mudar quem faz parte exige que **tanto o
     conjunto antigo quanto o novo** atinjam quorum. Só um dos dois não muda
     nada. Tudo é gravado numa transação única: ou muda inteiro, ou não muda.
+    **A partir de agora cada voto é assinado de verdade**: quem não apresenta
+    assinatura é recusado — não existe mais "voto por procuração".
+14. **Recuperação entre vizinhos** — se uma réplica reinicia e perde uma
+    reconfiguração pendente, ela pode **perguntar às outras o que perdeu** e
+    receber só o que falta. A pergunta e a resposta são mensagens do próprio
+    protocolo, assinadas, com paginação (nada de mandar tudo de uma vez) e um
+    "recibo" de cursor que não pode ser adulterado. Isso acontece **quando
+    alguém pede** — nunca em segundo plano.
 
 Também existem **ferramentas de laboratório** para medir transporte alternativo
 (esteganografia em PNG, ICMP entre dois hosts declarados, varredura explícita).

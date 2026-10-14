@@ -24,7 +24,7 @@ O que **continua excluído**, sem mudança:
 | Auto-instalação, persistência não autorizada | Não faz parte da definição de "autônomo" |
 | Replicação automática entre máquinas | Continua fora |
 | Varredura ampla / descoberta automática da rede | O alcance é sempre uma lista escrita pelo operador |
-| Canal ICMP como transporte principal | O transporte principal continua sendo TCP/UDP na P0.9 |
+| Canal ICMP como transporte principal | O transporte principal continua sendo TCP/UDP na E1 |
 | Qualquer operação silenciosa | Toda operação é auditada, inclusive as recusadas |
 
 ---
