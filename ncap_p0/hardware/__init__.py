@@ -5,6 +5,7 @@ from .integration import ArduinoCellIntegration
 from .sensor_adapter import SensorAdapter
 from .phone_bridge import PhoneBridge
 from .discovery import MDNSDiscovery, DiscoveredService
+from .organism_integration import OrganismHardwareIntegration
 
 __all__ = [
     "ArduinoInterface",
@@ -13,4 +14,5 @@ __all__ = [
     "PhoneBridge",
     "MDNSDiscovery",
     "DiscoveredService",
+    "OrganismHardwareIntegration",
 ]
