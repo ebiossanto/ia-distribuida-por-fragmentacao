@@ -74,12 +74,25 @@ async def _build_orchestrator(config: BrainConfig) -> BrainOrchestrator:
         "temperature": 0.2,
     })
 
+    # Memoria episodica e opt-in: so persiste quando NCAP_EPISODIC_DB aponta
+    # um caminho de banco (regra do projeto: nada de persistencia implicita).
+    episodic_memory = None
+    episodic_db = os.getenv("NCAP_EPISODIC_DB")
+    if episodic_db:
+        try:
+            from ncap_brain.memory import EpisodicMemory
+
+            episodic_memory = EpisodicMemory(episodic_db)
+        except Exception as exc:
+            print(f"Episodic memory disabled: {exc}")
+
     orchestrator = BrainOrchestrator(
         model_client=model_client,
         policy_gate=PolicyGate(),
         tool_gateway=ToolGateway(),
         cell_registry=CellRegistry(),
         config={},
+        episodic_memory=episodic_memory,
     )
 
     # Hardware: construir objetos e anexar sem abrir portas (connect() e explicito).

@@ -14,7 +14,7 @@ from ncap_brain.brain.model_client import ModelClient, ModelClientFactory
 from ncap_brain.brain.planner import Planner, PlanValidator
 from ncap_brain.cells.registry import CellRegistry
 from ncap_brain.cells.tools import ToolGateway
-from ncap_brain.memory import DEFAULT_SESSION, OperationalMemory
+from ncap_brain.memory import DEFAULT_SESSION, EpisodicMemory, OperationalMemory
 from ncap_brain.domain.errors import (
     ApprovalRequiredError,
     CapabilityNotFoundError,
@@ -78,6 +78,7 @@ class BrainOrchestrator:
         cell_registry,
         config: dict = None,
         operational_memory: OperationalMemory = None,
+        episodic_memory: EpisodicMemory = None,
     ):
         self.model_client = model_client
         self.policy_gate = policy_gate
@@ -85,6 +86,9 @@ class BrainOrchestrator:
         self.cell_registry = cell_registry
         self.config = config or {}
         self.operational_memory = operational_memory or OperationalMemory()
+        # Opt-in: persistencia so quando injetada explicitamente (regra do
+        # projeto: nada de persistencia nao autorizada implicita).
+        self.episodic_memory = episodic_memory
 
         self.planner = Planner(model_client)
         self.plan_validator = PlanValidator()
@@ -149,6 +153,18 @@ class BrainOrchestrator:
             summary=str(result.get("summary", "")),
             evidence_count=len(result.get("evidence") or []),
         )
+        if self.episodic_memory is not None:
+            try:
+                self.episodic_memory.record(
+                    session_id=session_id,
+                    goal=goal,
+                    success=bool(result.get("success")),
+                    summary=str(result.get("summary", "")),
+                    task_count=len((result.get("plan") or {}).get("tasks") or []),
+                    evidence=result.get("evidence") or [],
+                )
+            except Exception:
+                pass  # memoria episodica nunca pode quebrar a execucao
         return result
 
     async def _execute_plan_inner(self, goal: str, context: str = "") -> dict:

@@ -27,9 +27,17 @@ Central. A API `/v1/brain/chat` passa a produzir evidência com dados medidos.
   keyevent 223/224 e **confirmação de estado físico** (`dumpsys power`),
   `get_status()` agregado com `simulated: False`. `NCAP_ADB_PATH` e
   `NCAP_ADB_DEVICE` no servidor apontam o binário adb e o aparelho.
+- **Memória episódica SQLite** (`memory/episodic.py`, Fase 5): `EpisodicMemory`
+  persiste cada plano executado — objetivo, resultado, contagens e digests
+  SHA-256 das evidências — com `record/get/recall/search_goals/stats`;
+  sobrevive a reinícios quando injetada com caminho de arquivo. No orquestrador
+  é **opt-in** (`episodic_memory=...`; servidor: `NCAP_EPISODIC_DB`) e uma
+  falha do banco nunca derruba a execução do plano.
 - **Testes `test_tools_hardware.py`** (17): caminho real vs simulado com
   interfaces fake (dicionário do SensorAdapter, chamadas síncronas do
   Arduino, connect lazy, recusa honesta da placa, fontes reais no status).
+- **Testes `test_memory_episodic.py`** (13): persistência entre instâncias,
+  isolamento de sessões, busca, digests e integração com o orquestrador.
 
 ### Corrigido
 - `ToolGateway` tratava `SensorAdapter.read_sensor()` como objeto
@@ -64,7 +72,7 @@ Central. A API `/v1/brain/chat` passa a produzir evidência com dados medidos.
   sessão por padrão `DEFAULT_SESSION`); orquestrador com
   `execute_plan(goal, context, session_id)`; `ChatRequest.session_id`.
 
-Suítes: **186 core OK** + **75 brain OK**.
+Suítes: **186 core OK** + **88 brain OK**.
 
 ---
 

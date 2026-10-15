@@ -3,7 +3,7 @@
 > Objetivo: qualquer pessoa (incluindo um eu futuro sem memória do projeto)
 > **retomar o trabalho em menos de 15 minutos**, sem perguntas.
 
-**Última verificação:** 15/10/2026 — suítes verdes (**186 testes core + 75
+**Última verificação:** 15/10/2026 — suítes verdes (**186 testes core + 88
 testes brain**) e **hardware físico real em operação**: placa Arduino no COM4
 (LED pin 13 + telemetria) e smartphone Motorola via ADB (bateria/uptime/tela),
 com evidência real produzida pela API `/v1/brain/chat` (ver §8).
@@ -216,7 +216,7 @@ relevantes para quem retoma:
 
 | Data | Rodada | Sitação | Verificação |
 |---|---|---|---|
-| 15/10/2026 | E1-HW + Brain Fase 5 | Hardware físico real: firmware `ncap_cell` enviado à placa COM4 (LED pin 13 com leitura de volta do pino + telemetria uptime/RAM/Vcc, respostas honestas `ok:false`); `PhoneBridge` modo ADB direto (bateria/uptime/tela reais do Motorola); `ToolGateway` corrigido (dict do adapter, chamadas síncronas, connect lazy, `ok:false` honesto, status com fontes reais); memória operacional por sessão | 186 core OK, 75 brain OK, validação real E2E com evidência medida |
+| 15/10/2026 | E1-HW + Brain Fase 5 | Hardware físico real: firmware `ncap_cell` enviado à placa COM4 (LED pin 13 com leitura de volta do pino + telemetria uptime/RAM/Vcc, respostas honestas `ok:false`); `PhoneBridge` modo ADB direto (bateria/uptime/tela reais do Motorola); `ToolGateway` corrigido (dict do adapter, chamadas síncronas, connect lazy, `ok:false` honesto, status com fontes reais); memória operacional e **episódica SQLite** (`NCAP_EPISODIC_DB`) por sessão | 186 core OK, 88 brain OK, validação real E2E com evidência medida |
 | 15/10/2026 | E1-T0 + Brain Fase 1-2 | Cursor de paginação vinculado ao solicitante (dívida P0.8c liquidada); pacote `ncap_brain` integrado ao repositório canônico com API `/v1/brain/chat` end-to-end (stub) e `PolicyGate` integrado ao `GovernanceEngine`; Desktop consolidado em uma única árvore | 186 testes core OK, 44 testes brain OK |
 | 14/10/2026 | P0.8c | Votos de reconfiguração assinados, anti-entropia e sincronização NCAP integrados do ramo (P1.4–P1.8); roadmap renumerado para a série **E1…E4** | 186 testes OK, 14 experimentos OK |
 | 14/10/2026 | P0.8b | Camada BFT, DNA, evidência e governança persistente integradas do ramo paralelo; assinatura de versões de política e rotação com sobreposição entregues | 163 testes OK, 12 experimentos OK |

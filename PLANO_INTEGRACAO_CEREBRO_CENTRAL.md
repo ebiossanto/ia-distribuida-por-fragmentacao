@@ -132,7 +132,8 @@ ncap_brain/
 ### Fase 5: Memory + RAG (Semana 9-10) — parcialmente concluída
 - [x] Memória operacional (curto prazo) — `memory/operational.py`, sessão por
   `session_id` (15/10/2026)
-- [ ] Memória episódica (SQLite)
+- [x] Memória episódica (SQLite) — `memory/episodic.py`, opt-in via
+  `NCAP_EPISODIC_DB`; digests SHA-256 das evidências por episódio (15/10/2026)
 - [ ] Memória semântica (RAG local - opcional)
 - [ ] Recuperação após reinício
 
