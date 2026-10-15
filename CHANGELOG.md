@@ -4,7 +4,50 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 As rodadas **concluídas** usam o prefixo `P0.x` (série original, imutável); as
 **a executar** usam `E1`…`E4` — ver `docs/ROADMAP.md` → "Sobre a numeração".
 
-## [P0.8c] — votos assinados, anti-entropia e sincronização NCAP (versão atual)
+## [E1-T0 + Brain Fase 1] — 15/10/2026 (versão atual)
+
+Liquida a pré-condição de segurança da E1 e integra o pacote do Cérebro
+Central ao repositório canônico, consolidando as três árvores do Desktop em
+uma única (`ia-distribuida-por-fragmentacao`, `main`).
+
+### Adicionado
+- **Pacote `ncap_brain/`** (Cérebro Central, Fase 1): LLM pequena local que
+  planeja tarefas JSON para coordenar as células. Princípio: *a LLM propõe →
+  NCAP autoriza → célula executa → verificador confirma → LLM explica*.
+  - `domain/`: modelos `Plan`/`Task`/`Capability`, erros e JSON Schema estrito
+    (máx. 7 tarefas; `requires_approval` obrigatório em `ACTUATE_*`).
+  - `brain/`: `model_client` (`DeterministicStubModel` p/ dev,
+    `LlamaCppClient` p/ modelo real, fábrica), `planner` e `orchestrator`.
+  - `security/policy.py`: `PolicyGate` com aprovação obrigatória para
+    atuação; normaliza `dict`→`Plan`.
+  - `cells/`: `CellRegistry` (registro + heartbeat) e `ToolGateway`
+    (execução de capabilities com fallback local).
+  - `api/http_server.py`: FastAPI com `POST /v1/brain/chat`,
+    `GET /v1/brain/health|stats|cells|regions` e `/metrics` (Prometheus).
+  - `organization/`: re-exports do registro do organismo (`ncap_p0`).
+  - `hardware/`: integração Arduino/Phone/herdada da Fase E1 (portas não são
+    abertas sem `connect()` explícito).
+  - `tests/`: 35 testes (domínio, planner, política, registry, API).
+- `PLANO_INTEGRACAO_CEREBRO_CENTRAL.md` na raiz.
+- `historico/relatorio_final_p08d.txt`: registro da rodada P0.8d do ramo
+  paralelo (branch `rodada/p0.8d` publicada como backup).
+
+### Alterado
+- `anti_entropy_ncap.py` (T0): o cursor opaco assinado agora embute
+  `requester_replica_id`; `_decode_cursor` valida contra o `sender_id`
+  autenticado da requisição; `create_response_from_request` deriva o
+  solicitante do payload quando não informado. **Fecha a dívida da P0.8c.**
+- `ncap_p0/organization/__init__.py`: exporta `utc_now`/`_iso`.
+- `experiments/arduino_serial.py`: versão completa (signal handling, retries).
+
+### Validação
+- 186 testes do core OK; 35/35 testes do `ncap_brain` OK.
+- Smoke test do lifespan real: hardware construído sem abrir portas, chat 200
+  com evidência de temperatura, métricas Prometheus presentes.
+
+---
+
+## [P0.8c] — votos assinados, anti-entropia e sincronização NCAP
 
 Integra no repositório os pacotes `ncap-p1.4` … `ncap-p1.8` do ramo paralelo do
 autor e fecha a pendência nº 3 do diário de desenvolvimento.

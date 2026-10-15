@@ -348,12 +348,11 @@ intercambiável.
 
 **Tarefas**
 
-- [ ] T0. **PRÉ-CONDIÇÃO DE SEGURANÇA — vincular o cursor ao solicitante**
-      (dívida da P0.8c). O cursor opaco de paginação hoje embute
-      `request_message_id`, `correlation_id` e `signer_id` do **respondente**,
-      mas não o `replica_id` de **quem pediu**. Em processo único isso é
-      inofensivo; com rede ligada, um token capturado é reproduzível durante
-      5 minutos. Fazer isso **antes** de qualquer teste em rede real.
+- [x] T0. **PRÉ-CONDIÇÃO DE SEGURANÇA — vincular o cursor ao solicitante**
+      (dívida da P0.8c) — **concluído em 15/10/2026** (`anti_entropy_ncap.py`:
+      o cursor assinado embute `requester_replica_id`; `_decode_cursor` valida
+      contra o `sender_id` autenticado da requisição; requisições novas derivam
+      o solicitante do payload). Feito **antes** de qualquer teste em rede real.
 - [ ] T1. **Interface `Transport` concreta** — extrair a abstração já existente em
       `runtime.py` para `ncap_p0/transport/base.py` com `LoopbackTransport`,
       `UDPTransport`, `MQTTTransport`.

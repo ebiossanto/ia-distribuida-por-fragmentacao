@@ -287,8 +287,10 @@ Registrar aqui toda dívida identificada; zerar ou justificar a cada rodada.
 | Consenso em **processo único** (um processo assina por todos os validadores) | Nada foi validado com latência, perda ou falha real | E1 |
 | `NewViewCertificate` não carrega assinaturas (só `voters`) | Terceiro não consegue verificar a troca de visão | E1 |
 | ~~Roadmap com **4 colisões de numeração** contra o ramo paralelo~~ | **Resolvido na P0.8c**: série `E1…E4` criada; 53 rótulos renumerados. Sobra a sobreposição histórica `P0.8`, tratada por convenção de escrita (D18) | — |
-| Cursor de paginação **não é vinculado ao solicitante** (P0.8c) | Token capturado é reproduzível durante 5 min; inofensivo só porque ainda é processo único | **antes de E1** |
+| ~~Cursor de paginação **não é vinculado ao solicitante** (P0.8c)~~ | **Resolvido (E1-T0, 15/10/2026)**: cursor embute `requester_replica_id`; `_decode_cursor` valida contra o `sender_id` autenticado | — |
 | Cursor de paginação embute a lista **inteira** de `message_id` | Token cresce linearmente com o inventário | E2 |
+| `LlamaCppClient` do `ncap_brain` nunca testado contra servidor real | Só o stub determinístico foi exercitado | E1 |
+| Aprovação humana no `PolicyGate` é stub (auto-resposta) | `ACTUATE_*` roda sem confirmação externa em dev | E1 |
 
 ---
 
@@ -301,6 +303,12 @@ python -m pip install -e '.[validation]'      # opcional
 
 # verificação obrigatória
 python -m unittest discover -s tests -v
+
+# cérebro central (ncap_brain) — pacote separado, instalável com pip install -e ncap_brain
+cd ncap_brain
+python -m pytest tests -v                       # 35 testes (domínio, planner, política, API)
+python -m ncap_brain.main                       # sobe a API em http://127.0.0.1:8090
+# NCAP_MODEL_TYPE=stub (padrão) ou NCAP_MODEL_TYPE=llama_cpp + NCAP_MODEL_PATH p/ GGUF real
 
 # demonstrações
 python -m ncap_p0 --cells 16 --seed 42 --latency-ms 5 --loss-rate 0

@@ -199,10 +199,10 @@ relevantes para quem retoma:
   deve refletir isso.
 - **`now=` explícito e semente fixa** não são detalhes: são o que torna as
   evidências comparáveis entre rodadas.
-- **O cursor de paginação não é vinculado ao solicitante** (P0.8c). Hoje é
-  inofensivo porque tudo roda em processo único; **em E1, antes de ligar à
-  rede**, incluir o `replica_id` de quem pediu — senão um token capturado é
-  reproduzível durante 5 minutos.
+- **O cursor de paginação já é vinculado ao solicitante** (T0 da E1,
+  concluído em 15/10/2026). Antes qualquer token capturado era reproduzível
+  durante 5 minutos; agora o cursor assinado embute `requester_replica_id` e
+  `_decode_cursor` valida contra o `sender_id` autenticado da requisição.
 - **Anti-entropia é explícita, nunca periódica.** `synchronize()` só existe em
   `anti_entropy*.py` e só roda quando chamado; nenhuma rotina em fundo, nenhum
   timer, nenhuma replicação automática. Isso é decisão de projeto (§D do
@@ -214,6 +214,7 @@ relevantes para quem retoma:
 
 | Data | Rodada | Sitação | Verificação |
 |---|---|---|---|
+| 15/10/2026 | E1-T0 + Brain Fase 1 | Cursor de paginação vinculado ao solicitante (dívida P0.8c liquidada); pacote `ncap_brain` integrado ao repositório canônico com API `/v1/brain/chat` end-to-end (stub); Desktop consolidado em uma única árvore | 186 testes core OK, 35 testes brain OK |
 | 14/10/2026 | P0.8c | Votos de reconfiguração assinados, anti-entropia e sincronização NCAP integrados do ramo (P1.4–P1.8); roadmap renumerado para a série **E1…E4** | 186 testes OK, 14 experimentos OK |
 | 14/10/2026 | P0.8b | Camada BFT, DNA, evidência e governança persistente integradas do ramo paralelo; assinatura de versões de política e rotação com sobreposição entregues | 163 testes OK, 12 experimentos OK |
 | 14/10/2026 | P0.8 | Governança concluída; canais experimentais incluídos | 94 testes OK, 6 experimentos OK |
