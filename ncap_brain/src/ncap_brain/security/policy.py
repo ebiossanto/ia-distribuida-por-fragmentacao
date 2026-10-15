@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from typing import Any, Dict, List, Optional, Set
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 
 from ncap_brain.domain.errors import (
     ApprovalRequiredError,
@@ -60,10 +62,17 @@ class PolicyGate:
         governance_engine=None,
         membership_policy=None,
         strict: bool = True,
+        brain_member_id: str = "brain-001",
     ):
         self.governance_engine = governance_engine
         self.membership_policy = membership_policy
         self.strict = strict
+        # Identidade do cérebro no ledger de membros do GovernanceEngine.
+        self.brain_member_id = brain_member_id
+        # Ação de governança pendente por assinatura de plano (reuso entre
+        # avaliações; sem isso o quorum jamais alcançaria o re-run).
+        self._governance_actions: Dict[str, Any] = {}
+        self.governance_ttl_seconds: int = 300
         self.approval_callback = None  # Callback for human approval
         self._approval_cache: Dict[str, bool] = {}
 
@@ -76,6 +85,9 @@ class PolicyGate:
         # Normalize: accept either a Plan object or its dict form.
         if isinstance(plan, dict):
             plan = Plan.model_validate(plan)
+
+        # Aprovações pendentes acumuladas entre as checagens (ex.: governança).
+        required_approvals: List[str] = []
 
         # Check 1: Basic structure
         decision = self._check_basic_structure(plan)
@@ -96,20 +108,34 @@ class PolicyGate:
         decision = self._check_approvals(plan)
         if not decision.allowed:
             return decision
+        required_approvals.extend(decision.required_approvals or [])
+
+        # Motivos informativos das checagens que rodam (para observabilidade).
+        informative: List[str] = []
 
         # Check 5: Governance engine integration (if available)
         if self.governance_engine:
             decision = self._check_governance(plan)
             if not decision.allowed:
                 return decision
+            required_approvals.extend(decision.required_approvals or [])
+            if decision.reason:
+                informative.append(decision.reason)
 
         # Check 6: Membership policy (if available)
         if self.membership_policy:
             decision = self._check_membership(plan)
             if not decision.allowed:
                 return decision
+            required_approvals.extend(decision.required_approvals or [])
+            if decision.reason:
+                informative.append(decision.reason)
 
-        return PolicyDecision(allowed=True, reason="Plan approved by all policy checks")
+        return PolicyDecision(
+            allowed=True,
+            reason="; ".join(["Plano aprovado pelas políticas"] + informative),
+            required_approvals=required_approvals,
+        )
 
     def _check_basic_structure(self, plan) -> "PolicyDecision":
         """Check basic plan structure."""
@@ -186,16 +212,40 @@ class PolicyGate:
             required_approvals=required_approvals,
         )
 
+    GOVERNANCE_EVENT_TYPE = "BRAIN_ACTUATE"
+
     def _check_governance(self, plan) -> "PolicyDecision":
-        """Check against NCAP GovernanceEngine if available."""
-        if not self.governance_engine:
+        """Propõe ações críticas ao GovernanceEngine real do NCAP.
+
+        Regras:
+        - Plano sem ações críticas (ACTUATE_RELAY/ACTUATE_LED): a governança
+          não decide; segue para as demais checagens.
+        - Plano com ações críticas: vira uma ``GovernedAction`` de evento
+          ``BRAIN_ACTUATE`` proposta pelo ``brain_member_id``. Se o quorum da
+          política do organismo confirmar, o plano é autorizado; caso
+          contrário é **negado** no modo estrito (padrão) ou marcado com as
+          aprovações pendentes no modo não estrito.
+
+        Engines legados com ``is_action_allowed`` continuam suportados.
+        """
+        engine = self.governance_engine
+        if engine is None:
             return PolicyDecision(True, "Governance engine não configurado")
 
-        try:
-            # Check if plan actions are allowed by governance
-            for task in plan.tasks:
-                if hasattr(self.governance_engine, "is_action_allowed"):
-                    allowed = self.governance_engine.is_action_allowed(
+        critical = [
+            t for t in plan.tasks
+            if t.capability in self.CRITICAL_CAPABILITIES
+        ]
+        if not critical:
+            return PolicyDecision(
+                True, "Plano sem ações críticas; governança não requerida"
+            )
+
+        # Caminho legado: engines que expõem is_action_allowed (duck-typing).
+        if not hasattr(engine, "propose"):
+            try:
+                for task in critical:
+                    allowed = engine.is_action_allowed(
                         action=task.capability,
                         context={"task_id": task.task_id, "arguments": task.arguments},
                     )
@@ -204,11 +254,86 @@ class PolicyGate:
                             False,
                             f"Ação {task.capability} não permitida pela governança",
                         )
-        except Exception as e:
-            if self.strict:
-                return PolicyDecision(False, f"Erro na verificação de governança: {e}")
+            except Exception as exc:
+                if self.strict:
+                    return PolicyDecision(
+                        False, f"Erro na verificação de governança: {exc}"
+                    )
+            return PolicyDecision(True, "Governança aprovada")
 
-        return PolicyDecision(True, "Governança aprovada")
+        # Caminho NCAP: GovernanceEngine.propose() com quorum da política.
+        # `now` precisa ser timezone-aware (iso()/parse() do core exigem fuso).
+        # capability pode chegar como str puro ou Capability (enum misto str).
+        def _cap_value(capability) -> str:
+            return capability.value if isinstance(capability, Capability) else str(capability)
+
+        plan_key = hashlib.sha256(
+            json.dumps(
+                {
+                    "goal": plan.goal,
+                    "task_ids": sorted(t.task_id for t in critical),
+                    "capabilities": sorted(_cap_value(t.capability) for t in critical),
+                },
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode("utf-8")
+        ).hexdigest()
+        now = datetime.now(timezone.utc)
+
+        action = self._governance_actions.get(plan_key)
+        if action is not None and action.state == "PENDING":
+            # Reusa a ação pendente: re-confirma o voto do cérebro (idempotente)
+            # para que o engine expire/recalcule antes de decidir.
+            try:
+                action = engine.confirm(action.action_id, self.brain_member_id, now)
+            except ValueError as exc:
+                return PolicyDecision(
+                    False, f"Cérebro não autorizado pela governança: {exc}"
+                )
+
+        if action is None or action.state in {"REJECTED", "EXPIRED"}:
+            # Ação nova (ou a anterior foi rejeitada/expirou): propor.
+            try:
+                action = engine.propose(
+                    event_type=self.GOVERNANCE_EVENT_TYPE,
+                    payload={
+                        "goal": plan.goal,
+                        "risk": plan.risk.value if isinstance(plan.risk, RiskLevel) else str(plan.risk),
+                        "task_ids": [t.task_id for t in critical],
+                        "capabilities": [_cap_value(t.capability) for t in critical],
+                    },
+                    proposer_id=self.brain_member_id,
+                    now=now,
+                    ttl_seconds=self.governance_ttl_seconds,
+                )
+            except ValueError as exc:
+                # Proposer não é membro ativo: o cérebro não está autorizado.
+                return PolicyDecision(
+                    False, f"Cérebro não autorizado pela governança: {exc}"
+                )
+            self._governance_actions[plan_key] = action
+
+        if action.state == "CONFIRMED":
+            return PolicyDecision(
+                True,
+                f"Ação crítica confirmada pela governança ({action.action_id})",
+            )
+
+        pending = [f"governance:{action.action_id}"]
+        if self.strict:
+            return PolicyDecision(
+                False,
+                f"Ação crítica requer quorum de governança "
+                f"({action.required_quorum} confirmações); ação "
+                f"{action.action_id} pendente",
+                required_approvals=pending,
+            )
+        return PolicyDecision(
+            True,
+            f"Ação crítica sujeita à governança ({action.action_id}, "
+            f"estado {action.state})",
+            required_approvals=pending,
+        )
 
     def _check_membership(self, plan) -> "PolicyDecision":
         """Check against MembershipPolicy if available."""

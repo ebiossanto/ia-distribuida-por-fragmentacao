@@ -19,7 +19,11 @@ uma única (`ia-distribuida-por-fragmentacao`, `main`).
   - `brain/`: `model_client` (`DeterministicStubModel` p/ dev,
     `LlamaCppClient` p/ modelo real, fábrica), `planner` e `orchestrator`.
   - `security/policy.py`: `PolicyGate` com aprovação obrigatória para
-    atuação; normaliza `dict`→`Plan`.
+    atuação; normaliza `dict`→`Plan`; integração real com o
+    `GovernanceEngine` do NCAP — planos com `ACTUATE_*` viram ação
+    `BRAIN_ACTUATE` e dependem do quorum da política do organismo (com
+    reuso da ação pendente entre avaliações); engines legados com
+    `is_action_allowed` continuam suportados.
   - `cells/`: `CellRegistry` (registro + heartbeat) e `ToolGateway`
     (execução de capabilities com fallback local).
   - `api/http_server.py`: FastAPI com `POST /v1/brain/chat`,
@@ -27,7 +31,8 @@ uma única (`ia-distribuida-por-fragmentacao`, `main`).
   - `organization/`: re-exports do registro do organismo (`ncap_p0`).
   - `hardware/`: integração Arduino/Phone/herdada da Fase E1 (portas não são
     abertas sem `connect()` explícito).
-  - `tests/`: 35 testes (domínio, planner, política, registry, API).
+  - `tests/`: 44 testes (domínio, planner, política, governança, registry,
+    API).
 - `PLANO_INTEGRACAO_CEREBRO_CENTRAL.md` na raiz.
 - `historico/relatorio_final_p08d.txt`: registro da rodada P0.8d do ramo
   paralelo (branch `rodada/p0.8d` publicada como backup).
@@ -41,7 +46,7 @@ uma única (`ia-distribuida-por-fragmentacao`, `main`).
 - `experiments/arduino_serial.py`: versão completa (signal handling, retries).
 
 ### Validação
-- 186 testes do core OK; 35/35 testes do `ncap_brain` OK.
+- 186 testes do core OK; 44/44 testes do `ncap_brain` OK.
 - Smoke test do lifespan real: hardware construído sem abrir portas, chat 200
   com evidência de temperatura, métricas Prometheus presentes.
 

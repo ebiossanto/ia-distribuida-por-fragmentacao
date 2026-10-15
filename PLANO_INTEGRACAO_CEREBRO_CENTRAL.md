@@ -99,33 +99,35 @@ ncap_brain/
 
 ## Fases de Desenvolvimento
 
-### Fase 1: Fundação (Semana 1-2)
-- [ ] Criar estrutura do pacote `ncap_brain`
-- [ ] Implementar `DeterministicStubModel` (desenvolvimento sem LLM real)
-- [ ] Implementar `LlamaCppClient` (HTTP client para llama.cpp)
-- [ ] JSON Schema para planos NCAP
-- [ ] Testes unitários básicos
+### Fase 1: Fundação (Semana 1-2) — ✅ concluída em 15/10/2026
+- [x] Criar estrutura do pacote `ncap_brain`
+- [x] Implementar `DeterministicStubModel` (desenvolvimento sem LLM real)
+- [x] Implementar `LlamaCppClient` (HTTP client para llama.cpp)
+- [x] JSON Schema para planos NCAP
+- [x] Testes unitários básicos
 
-### Fase 2: Planner + Policy Gate (Semana 3-4)
-- [ ] `Planner` com saída JSON Schema
-- [ ] Validação sintática (grammar/JSON Schema)
-- [ ] Validação semântica (capabilities, args, risk)
-- [ ] `PolicyGate` integração com `GovernanceEngine`
-- [ ] Aprovação humana para ações críticas
+### Fase 2: Planner + Policy Gate (Semana 3-4) — ✅ concluída em 15/10/2026
+- [x] `Planner` com saída JSON Schema
+- [x] Validação sintática (grammar/JSON Schema)
+- [x] Validação semântica (capabilities, args, risk)
+- [x] `PolicyGate` integração com `GovernanceEngine` (proposta `BRAIN_ACTUATE`
+      com quorum da política; reuso da ação pendente entre avaliações)
+- [ ] Aprovação humana para ações críticas (stub; persistência na Fase 6)
 
-### Fase 3: Orchestrator + Cell Integration (Semana 5-6)
-- [ ] `BrainOrchestrator` loop completo
-- [ ] `CellRegistry` integração com `ncap_p0.hardware`
-- [ ] `ToolGateway` para `READ_TEMPERATURE`, `READ_SYSTEM_STATUS`
-- [ ] Evidence collection (SHA-256)
-- [ ] Verificação determinística
+### Fase 3: Orchestrator + Cell Integration (Semana 5-6) — ✅ concluída (stub/hardware local)
+- [x] `BrainOrchestrator` loop completo
+- [x] `CellRegistry` integração com `ncap_p0.hardware` (objetos herdados da E1)
+- [x] `ToolGateway` para `READ_TEMPERATURE`, `READ_SYSTEM_STATUS`
+- [x] Evidence collection (SHA-256)
+- [x] Verificação determinística
 
-### Fase 4: API + Observabilidade (Semana 7-8)
-- [ ] HTTP Server (FastAPI/uvicorn)
-- [ ] Endpoints: `/v1/brain/chat`, `/v1/brain/health`, `/v1/brain/metrics`
-- [ ] Prometheus metrics
-- [ ] Liveness/Readiness probes
+### Fase 4: API + Observabilidade (Semana 7-8) — ✅ maior parte concluída
+- [x] HTTP Server (FastAPI/uvicorn)
+- [x] Endpoints: `/v1/brain/chat`, `/v1/brain/health`, `/metrics`
+- [x] Prometheus metrics
+- [x] Liveness (`/v1/brain/health`)
 - [ ] Logging estruturado
+- [ ] Readiness probe distinto do liveness
 
 ### Fase 5: Memory + RAG (Semana 9-10)
 - [ ] Memória operacional (curto prazo)

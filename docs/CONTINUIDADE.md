@@ -214,7 +214,7 @@ relevantes para quem retoma:
 
 | Data | Rodada | Sitação | Verificação |
 |---|---|---|---|
-| 15/10/2026 | E1-T0 + Brain Fase 1 | Cursor de paginação vinculado ao solicitante (dívida P0.8c liquidada); pacote `ncap_brain` integrado ao repositório canônico com API `/v1/brain/chat` end-to-end (stub); Desktop consolidado em uma única árvore | 186 testes core OK, 35 testes brain OK |
+| 15/10/2026 | E1-T0 + Brain Fase 1-2 | Cursor de paginação vinculado ao solicitante (dívida P0.8c liquidada); pacote `ncap_brain` integrado ao repositório canônico com API `/v1/brain/chat` end-to-end (stub) e `PolicyGate` integrado ao `GovernanceEngine`; Desktop consolidado em uma única árvore | 186 testes core OK, 44 testes brain OK |
 | 14/10/2026 | P0.8c | Votos de reconfiguração assinados, anti-entropia e sincronização NCAP integrados do ramo (P1.4–P1.8); roadmap renumerado para a série **E1…E4** | 186 testes OK, 14 experimentos OK |
 | 14/10/2026 | P0.8b | Camada BFT, DNA, evidência e governança persistente integradas do ramo paralelo; assinatura de versões de política e rotação com sobreposição entregues | 163 testes OK, 12 experimentos OK |
 | 14/10/2026 | P0.8 | Governança concluída; canais experimentais incluídos | 94 testes OK, 6 experimentos OK |

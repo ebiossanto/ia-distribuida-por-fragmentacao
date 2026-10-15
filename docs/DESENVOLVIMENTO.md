@@ -306,7 +306,7 @@ python -m unittest discover -s tests -v
 
 # cérebro central (ncap_brain) — pacote separado, instalável com pip install -e ncap_brain
 cd ncap_brain
-python -m pytest tests -v                       # 35 testes (domínio, planner, política, API)
+python -m pytest tests -v                       # 44 testes (domínio, planner, política, governança, API)
 python -m ncap_brain.main                       # sobe a API em http://127.0.0.1:8090
 # NCAP_MODEL_TYPE=stub (padrão) ou NCAP_MODEL_TYPE=llama_cpp + NCAP_MODEL_PATH p/ GGUF real
 
