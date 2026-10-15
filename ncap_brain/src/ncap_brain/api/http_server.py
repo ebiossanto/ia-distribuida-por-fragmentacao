@@ -36,6 +36,7 @@ MODEL_HEALTH = Gauge("ncap_brain_model_healthy", "Model health status")
 class ChatRequest(BaseModel):
     goal: str = Field(..., min_length=1, max_length=1000)
     context: str = Field(default="", max_length=5000)
+    session_id: str = Field(default="default", min_length=1, max_length=64)
 
 
 class ChatResponse(BaseModel):
@@ -192,7 +193,7 @@ def create_app(
         orch: BrainOrchestrator = request.app.state.orchestrator
         try:
             ACTIVE_PLANS.inc()
-            result = await orch.chat(body.goal, body.context)
+            result = await orch.chat(body.goal, body.context, session_id=body.session_id)
             return ChatResponse(**result)
         except Exception as exc:
             raise HTTPException(status_code=500, detail=str(exc))

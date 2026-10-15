@@ -14,6 +14,7 @@ from ncap_brain.brain.model_client import ModelClient, ModelClientFactory
 from ncap_brain.brain.planner import Planner, PlanValidator
 from ncap_brain.cells.registry import CellRegistry
 from ncap_brain.cells.tools import ToolGateway
+from ncap_brain.memory import DEFAULT_SESSION, OperationalMemory
 from ncap_brain.domain.errors import (
     ApprovalRequiredError,
     CapabilityNotFoundError,
@@ -76,12 +77,14 @@ class BrainOrchestrator:
         tool_gateway,
         cell_registry,
         config: dict = None,
+        operational_memory: OperationalMemory = None,
     ):
         self.model_client = model_client
         self.policy_gate = policy_gate
         self.tool_gateway = tool_gateway
         self.cell_registry = cell_registry
         self.config = config or {}
+        self.operational_memory = operational_memory or OperationalMemory()
 
         self.planner = Planner(model_client)
         self.plan_validator = PlanValidator()
@@ -126,8 +129,30 @@ class BrainOrchestrator:
             self.tool_gateway.phone_bridge = phone_bridge
             self.tool_gateway.arduino_interface = arduino_interface
 
-    async def execute_plan(self, goal: str, context: str = "") -> dict:
-        """Execute a complete plan from goal to result."""
+    async def execute_plan(
+        self, goal: str, context: str = "", session_id: str = DEFAULT_SESSION
+    ) -> dict:
+        """Execute a plan, feeding recent session memory as extra context.
+
+        Every outcome (success or failure) is recorded in the operational
+        memory so the next turn in the same session can reference it.
+        """
+        memory_context = self.operational_memory.context_for(session_id)
+        full_context = "\n\n".join(
+            part for part in (memory_context, context) if part
+        )
+        result = await self._execute_plan_inner(goal, full_context)
+        self.operational_memory.record(
+            session_id=session_id,
+            goal=goal,
+            success=bool(result.get("success")),
+            summary=str(result.get("summary", "")),
+            evidence_count=len(result.get("evidence") or []),
+        )
+        return result
+
+    async def _execute_plan_inner(self, goal: str, context: str = "") -> dict:
+        """Execute a complete plan from goal to result (no memory wiring)."""
         plan_id = f"plan-{int(time.time() * 1000)}"
         start_time = time.time()
 
@@ -316,9 +341,11 @@ class BrainOrchestrator:
             ),
         }
 
-    async def chat(self, goal: str, context: str = "") -> dict:
+    async def chat(
+        self, goal: str, context: str = "", session_id: str = DEFAULT_SESSION
+    ) -> dict:
         """Main entry point for chat interface."""
-        return await self.execute_plan(goal, context)
+        return await self.execute_plan(goal, context, session_id=session_id)
 
     async def health_check(self) -> dict:
         """Comprehensive health check."""
