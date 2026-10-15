@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 from typing import Dict, Iterable
+
 import base64
 import hashlib
 import json
@@ -99,7 +100,8 @@ def create_request_from_summary(manager, summary_envelope: dict, identity: Repli
 
 def _cursor_body(*, request_message_id: str, correlation_id: str,
                  snapshot: list[dict], offset: int, batch_size: int,
-                 expires_at: str, signer_id: str) -> dict:
+                 expires_at: str, signer_id: str,
+                 requester_replica_id: str) -> dict:
     canonical = json.dumps(snapshot, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return {
         "version": 1,
@@ -111,6 +113,7 @@ def _cursor_body(*, request_message_id: str, correlation_id: str,
         "batch_size": batch_size,
         "expires_at": expires_at,
         "signer_id": signer_id,
+        "requester_replica_id": requester_replica_id,
     }
 
 
@@ -126,8 +129,8 @@ def _encode_cursor(body: dict, identity: ReplicaIdentity) -> str:
     ).decode("ascii")
 
 
-def _decode_cursor(token: str, identity: ReplicaIdentity, request_envelope: dict,
-                   now: datetime) -> dict:
+def _decode_cursor(token: str, identity: ReplicaIdentity,
+                   request_envelope: dict, now: datetime) -> dict:
     try:
         raw = base64.urlsafe_b64decode(token.encode("ascii"))
         wrapper = json.loads(raw.decode("utf-8"))
@@ -143,6 +146,8 @@ def _decode_cursor(token: str, identity: ReplicaIdentity, request_envelope: dict
         raise ValueError("cursor belongs to another request")
     if body.get("correlation_id") != request_envelope["correlation_id"]:
         raise ValueError("cursor correlation mismatch")
+    if body.get("requester_replica_id") != request_envelope["payload"]["sender_id"]:
+        raise ValueError("cursor requester mismatch")
     expires = datetime.fromisoformat(body["expires_at"].replace("Z", "+00:00"))
     if now >= expires:
         raise ValueError("opaque pagination cursor expired")
@@ -175,8 +180,11 @@ def _requested_snapshot(manager, request: dict) -> list[dict]:
 
 def create_response_from_request(manager, request_envelope: dict, identity: ReplicaIdentity,
                                  now: datetime, *, cursor: str | None = None,
-                                 batch_size: int = DEFAULT_BATCH_SIZE) -> dict:
+                                 batch_size: int = DEFAULT_BATCH_SIZE,
+                                 requester_replica_id: str | None = None) -> dict:
     request = request_envelope["payload"]
+    if requester_replica_id is None:
+        requester_replica_id = request["sender_id"]
     if request["organism_id"] != manager.organism_id:
         raise ValueError("request belongs to another organism")
     if not isinstance(batch_size, int) or batch_size < 1 or batch_size > MAX_BATCH_SIZE:
@@ -211,9 +219,13 @@ def create_response_from_request(manager, request_envelope: dict, identity: Repl
     if has_more:
         body = _cursor_body(
             request_message_id=request_envelope["message_id"],
-            correlation_id=request_envelope["correlation_id"], snapshot=snapshot,
-            offset=next_offset, batch_size=effective_batch_size,
-            expires_at=expires_at, signer_id=identity.replica_id,
+            correlation_id=request_envelope["correlation_id"],
+            snapshot=snapshot,
+            offset=next_offset,
+            batch_size=effective_batch_size,
+            expires_at=expires_at,
+            signer_id=identity.replica_id,
+            requester_replica_id=requester_replica_id,
         )
         next_cursor = _encode_cursor(body, identity)
     payload = {
@@ -234,6 +246,7 @@ def create_response_from_request(manager, request_envelope: dict, identity: Repl
     }
     return _signed_message(RESPONSE_TYPE, identity.replica_id, request["sender_id"], payload,
                            identity, now, correlation_id=request_envelope["correlation_id"])
+
 
 def ingest_response(manager, response_envelope: dict, now: datetime) -> dict:
     payload = response_envelope["payload"]
@@ -277,6 +290,7 @@ class NCAPAntiEntropySession:
             response = create_response_from_request(
                 responder, request, responder_identity, now,
                 cursor=cursor, batch_size=DEFAULT_BATCH_SIZE,
+                requester_replica_id=requester_identity.replica_id,
             )
             payload = validate_sync_envelope(
                 response, requester.trusted_identities, now, RESPONSE_TYPE
