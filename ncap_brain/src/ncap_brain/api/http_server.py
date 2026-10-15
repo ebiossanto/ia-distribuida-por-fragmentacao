@@ -1,21 +1,30 @@
-"""HTTP API Server for ncap_brain."""
+"""HTTP API Server for ncap_brain.
+
+Endpoints:
+- POST /v1/brain/chat   -> planeja e executa uma meta via orquestrador
+- GET  /v1/brain/health -> saude do modelo, hardware e celulas
+- GET  /v1/brain/stats  -> estatisticas de execucao
+- GET  /v1/brain/cells  -> celulas registradas
+- GET  /v1/brain/regions-> mapeamentos regiao-sensor
+- GET  /metrics         -> Prometheus
+- POST /v1/brain/approve/{plan_id}/{task_id} -> aprovacao humana
+"""
 
 from __future__ import annotations
 
 import os
+import time
 from contextlib import asynccontextmanager
-from typing import Any, Dict, Optional
+from typing import Optional
 
-from fastapi import FastAPI, HTTPException, Request, status
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 from prometheus_client import Counter, Histogram, Gauge, generate_latest
-from fastapi.responses import Response
 
 from ncap_brain.brain.orchestrator import BrainOrchestrator
 from ncap_brain.domain.models import BrainConfig
-from ncap_brain.brain.model_client import ModelClientFactory
 
 # Prometheus metrics
 REQUEST_COUNT = Counter("ncap_brain_requests_total", "Total requests", ["method", "endpoint", "status"])
@@ -48,188 +57,190 @@ class HealthResponse(BaseModel):
     stats: dict
 
 
-class MetricsResponse(BaseModel):
-    metrics: str
-
-
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    # Startup
-    config = BrainConfig()
-    model_config = {
-        "type": os.getenv("NCAP_MODEL_TYPE", "stub"),
-        "llama_url": config.llama_url,
-        "model": os.getenv("NCAP_MODEL_PATH"),
-        "context_tokens": config.context_tokens,
-        "max_tokens": config.max_output_tokens,
-        "temperature": 0.2,
-    }
-
-    model_client = await ModelClientFactory.create(model_config)
-
-    # Initialize hardware components
-    from ncap_brain.hardware import (
-        ArduinoInterface,
-        ArduinoCellIntegration,
-        SensorAdapter,
-        OrganismHardwareIntegration,
-        PhoneBridge,
-        MDNSDiscovery,
-        RegionSensorMap,
-    )
-
-    # Initialize hardware (will use simulated if not available)
-    arduino_interface = ArduinoInterface(port="COM4", baudrate=9600)
-    sensor_adapter = SensorAdapter(port="COM4", baudrate=9600)
-    arduino_integration = ArduinoCellIntegration(port="COM4", baudrate=9600)
-
-    # Try to create organism integration
-    organism_integration = None
-    try:
-        from ncap_p0.organization.organism import OrganismRegistryReplica, RegistryPolicy
-        from ncap_p0.hardware.organism_integration import OrganismHardwareIntegration
-
-        organism = OrganismRegistryReplica(
-            replica_id="lab-replica-001",
-            organism_id="lab-organism",
-            policy=RegistryPolicy(),
-        )
-        sensor_adapter = SensorAdapter(port="COM4", baudrate=9600)
-        organism_integration = OrganismHardwareIntegration(
-            organism=organism,
-            sensor_adapter=sensor_adapter,
-            port="COM4",
-            baudrate=9600,
-        )
-    except Exception as e:
-        print(f"Organism integration not available: {e}")
-
-    # Create core components
+async def _build_orchestrator(config: BrainConfig) -> BrainOrchestrator:
+    """Build a fully wired orchestrator; hardware is optional and non-blocking."""
     from ncap_brain.brain.model_client import ModelClientFactory
-    from ncap_brain.brain.planner import Planner
     from ncap_brain.security.policy import PolicyGate
     from ncap_brain.cells.tools import ToolGateway
     from ncap_brain.cells.registry import CellRegistry
-    from ncap_brain.brain.orchestrator import BrainOrchestrator
-    from ncap_brain.hardware import PhoneBridge, MDNSDiscovery
 
-    model_client = await ModelClientFactory.create({"type": "stub"})  # Use stub for now
-    policy_gate = PolicyGate()
-    tool_gateway = ToolGateway()
-    cell_registry = CellRegistry()
+    model_client = await ModelClientFactory.create({
+        "type": os.getenv("NCAP_MODEL_TYPE", "stub"),
+        "llama_url": config.llama_url,
+        "model": config.model_path or os.getenv("NCAP_MODEL_PATH"),
+        "context_tokens": config.context_tokens,
+        "max_tokens": config.max_output_tokens,
+        "temperature": 0.2,
+    })
 
     orchestrator = BrainOrchestrator(
         model_client=model_client,
-        policy_gate=policy_gate,
-        tool_gateway=tool_gateway,
-        cell_registry=cell_registry,
+        policy_gate=PolicyGate(),
+        tool_gateway=ToolGateway(),
+        cell_registry=CellRegistry(),
         config={},
     )
 
-    # Attach hardware
-    orchestrator.sensor_adapter = sensor_adapter
-    orchestrator.organism_integration = organism_integration
-    orchestrator.start()
-
-    app.state.orchestrator = orchestrator
-    app.state.config = config
-
-    yield
-
-    # Shutdown
-    orchestrator.stop()
-
-
-app = FastAPI(
-    title="NCAP Brain API",
-    description="Central Brain API for NCAP distributed neural cell network",
-    version="0.1.0",
-    lifespan=lifespan,
-)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-
-@app.middleware("http")
-async def add_metrics(request: Request, call_next):
-    REQUEST_COUNT.labels(method=request.method, endpoint=request.url.path, status="pending").inc()
-    start_time = time.time()
-    response = await call_next(request)
-    duration = time.time() - start_time
-    REQUEST_DURATION.observe(duration)
-    REQUEST_COUNT.labels(
-        method=request.method,
-        endpoint=request.url.path,
-        status=response.status_code
-    ).inc()
-    return response
-
-
-@app.post("/v1/brain/chat", response_model=ChatResponse)
-async def chat(request: ChatRequest):
-    """Main chat endpoint - processes a goal through the brain orchestrator."""
-    orchestrator: BrainOrchestrator = request.app.state.orchestrator
-
+    # Hardware: construir objetos e anexar sem abrir portas (connect() e explicito).
+    # Qualquer falha nao pode impedir o servidor de subir.
     try:
-        result = await orchestrator.chat(request.goal, request.context)
-        return ChatResponse(**result)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        from ncap_brain.hardware import (
+            ArduinoInterface,
+            SensorAdapter,
+            PhoneBridge,
+        )
+
+        port = os.getenv("NCAP_ARDUINO_PORT", config.arduino_port)
+        baudrate = int(os.getenv("NCAP_ARDUINO_BAUDRATE", str(config.arduino_baudrate)))
+
+        arduino_interface = ArduinoInterface(port=port, baudrate=baudrate)
+        sensor_adapter = SensorAdapter(port=port, baudrate=baudrate)
+        phone_bridge = PhoneBridge()
+
+        organism_integration = None
+        region_sensor_map = None
+        try:
+            from ncap_p0.organization.organism import (
+                OrganismRegistryReplica,
+                RegistryPolicy,
+            )
+            from ncap_p0.hardware.organism_integration import (
+                OrganismHardwareIntegration,
+            )
+            from ncap_brain.hardware.region_sensor_map import (
+                create_default_region_sensor_map,
+            )
+
+            organism = OrganismRegistryReplica(
+                replica_id=os.getenv("NCAP_REPLICA_ID", "lab-replica-001"),
+                organism_id=os.getenv("NCAP_ORGANISM_ID", "lab-organism"),
+                policy=RegistryPolicy(),
+            )
+            organism_integration = OrganismHardwareIntegration(
+                organism=organism,
+                sensor_adapter=sensor_adapter,
+                port=port,
+                baudrate=baudrate,
+            )
+            region_sensor_map = create_default_region_sensor_map(organism)
+        except Exception as exc:  # pragma: no cover - depende do core instalado
+            print(f"Organism integration not available: {exc}")
+
+        orchestrator.set_hardware(
+            sensor_adapter=sensor_adapter,
+            organism_integration=organism_integration,
+            region_sensor_map=region_sensor_map,
+            phone_bridge=phone_bridge,
+            arduino_interface=arduino_interface,
+        )
+    except Exception as exc:  # pragma: no cover - hardware opcional
+        print(f"Hardware initialization skipped: {exc}")
+
+    return orchestrator
 
 
-@app.get("/v1/brain/health", response_model=HealthResponse)
-async def health(request: Request):
-    orchestrator: BrainOrchestrator = request.app.state.orchestrator
-    health = await orchestrator.health_check()
-    return HealthResponse(**health)
+def create_app(
+    config: Optional[BrainConfig] = None,
+    orchestrator: Optional[BrainOrchestrator] = None,
+) -> FastAPI:
+    """Factory function to create the FastAPI app.
 
+    ``orchestrator`` pode ser injetado para testes (evita hardware/LLM real).
+    """
 
-@app.get("/v1/brain/stats")
-async def stats(request: Request):
-    orchestrator: BrainOrchestrator = request.app.state.orchestrator
-    return orchestrator.get_stats()
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        cfg = config or BrainConfig()
+        orch = orchestrator or await _build_orchestrator(cfg)
+        orch.start()
+        app.state.orchestrator = orch
+        app.state.config = cfg
+        yield
+        orch.stop()
 
-
-@app.get("/v1/brain/cells")
-async def list_cells(request: Request):
-    orchestrator: BrainOrchestrator = request.app.state.orchestrator
-    return orchestrator.cell_registry.get_stats()
-
-
-@app.get("/v1/brain/regions")
-async def list_regions(request: Request):
-    orchestrator: BrainOrchestrator = request.app.state.orchestrator
-    if hasattr(orchestrator, 'region_sensor_map') and orchestrator.region_sensor_map:
-        return orchestrator.region_sensor_map.get_stats()
-    return {"regions": 0, "mappings": 0}
-
-
-@app.get("/metrics")
-async def metrics():
-    return Response(generate_latest(), media_type="text/plain")
-
-
-@app.post("/v1/brain/approve/{plan_id}/{task_id}")
-async def approve_task(plan_id: str, task_id: str, approved: bool = True):
-    """Approve or reject a task requiring approval."""
-    # In a real implementation, this would update the orchestrator's approval state
-    return {"plan_id": plan_id, "task_id": task_id, "approved": approved}
-
-
-@app.exception_handler(Exception)
-async def global_exception_handler(request: Request, exc: Exception):
-    return JSONResponse(
-        status_code=500,
-        content={"detail": f"Internal server error: {str(exc)}"},
+    app = FastAPI(
+        title="NCAP Brain API",
+        description="Central Brain API for NCAP distributed neural cell network",
+        version="0.1.0",
+        lifespan=lifespan,
     )
 
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
-def create_app(config: Optional[BrainConfig] = None) -> FastAPI:
-    """Factory function to create the FastAPI app (for testing)."""
+    @app.middleware("http")
+    async def add_metrics(request: Request, call_next):
+        REQUEST_COUNT.labels(method=request.method, endpoint=request.url.path, status="pending").inc()
+        start = time.time()
+        response = await call_next(request)
+        REQUEST_DURATION.observe(time.time() - start)
+        REQUEST_COUNT.labels(
+            method=request.method,
+            endpoint=request.url.path,
+            status=response.status_code,
+        ).inc()
+        return response
+
+    @app.post("/v1/brain/chat", response_model=ChatResponse)
+    async def chat(body: ChatRequest, request: Request):
+        """Main chat endpoint - processes a goal through the brain orchestrator."""
+        orch: BrainOrchestrator = request.app.state.orchestrator
+        try:
+            ACTIVE_PLANS.inc()
+            result = await orch.chat(body.goal, body.context)
+            return ChatResponse(**result)
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=str(exc))
+        finally:
+            ACTIVE_PLANS.dec()
+
+    @app.get("/v1/brain/health", response_model=HealthResponse)
+    async def health(request: Request):
+        orch: BrainOrchestrator = request.app.state.orchestrator
+        payload = await orch.health_check()
+        MODEL_HEALTH.set(1 if payload.get("model_available") else 0)
+        return HealthResponse(**payload)
+
+    @app.get("/v1/brain/stats")
+    async def stats(request: Request):
+        orch: BrainOrchestrator = request.app.state.orchestrator
+        return orch.get_stats()
+
+    @app.get("/v1/brain/cells")
+    async def list_cells(request: Request):
+        orch: BrainOrchestrator = request.app.state.orchestrator
+        return orch.cell_registry.get_stats()
+
+    @app.get("/v1/brain/regions")
+    async def list_regions(request: Request):
+        orch: BrainOrchestrator = request.app.state.orchestrator
+        if orch.region_sensor_map:
+            return orch.region_sensor_map.get_stats()
+        return {"regions": 0, "mappings": 0}
+
+    @app.get("/metrics")
+    async def metrics():
+        return Response(generate_latest(), media_type="text/plain")
+
+    @app.post("/v1/brain/approve/{plan_id}/{task_id}")
+    async def approve_task(plan_id: str, task_id: str, approved: bool = True):
+        """Approve or reject a task requiring approval (fase posterior: persistencia)."""
+        return {"plan_id": plan_id, "task_id": task_id, "approved": approved}
+
+    @app.exception_handler(Exception)
+    async def global_exception_handler(request: Request, exc: Exception):
+        return JSONResponse(
+            status_code=500,
+            content={"detail": f"Internal server error: {str(exc)}"},
+        )
+
     return app
+
+
+# App padrao para `uvicorn ncap_brain.api.http_server:app`.
+app = create_app()

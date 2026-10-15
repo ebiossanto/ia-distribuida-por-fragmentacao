@@ -113,9 +113,6 @@ class BrainConfig(BaseModel):
     gpu_layers: int = 0
     host: str = "127.0.0.1"
     port: int = 8090
-    context_tokens: int = 2048
-    max_output_tokens: int = 384
-    parallel_requests: int = 1
     approval_required: bool = True
     max_tasks_per_plan: int = 7
     default_timeout_ms: int = 3000
