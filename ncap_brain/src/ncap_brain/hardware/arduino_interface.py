@@ -62,7 +62,11 @@ class ArduinoInterface:
             return False
         
         try:
-            message = json.dumps(command) + "\n"
+            # Descarta entrada obsoleta (linha de boot / resposta anterior nao
+            # consumida) para nao confundir com a resposta do comando atual.
+            if self._ser.in_waiting:
+                self._ser.reset_input_buffer()
+            message = json.dumps(command, separators=(",", ":")) + "\n"
             self._ser.write(message.encode("utf-8"))
             self._ser.flush()
             return True

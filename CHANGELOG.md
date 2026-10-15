@@ -4,7 +4,71 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 As rodadas **concluídas** usam o prefixo `P0.x` (série original, imutável); as
 **a executar** usam `E1`…`E4` — ver `docs/ROADMAP.md` → "Sobre a numeração".
 
-## [E1-T0 + Brain Fase 1] — 15/10/2026 (versão atual)
+## [E1-HW + Brain Fase 5] — 15/10/2026 (versão atual)
+
+Primeira rodada com **hardware físico em operação**: Arduino (COM4) e
+smartphone Motorola (ADB) atuam como plataformas reais de teste do Cérebro
+Central. A API `/v1/brain/chat` passa a produzir evidência com dados medidos.
+
+### Adicionado
+- **Firmware da célula** `experiments/arduino_sketch/ncap_cell/ncap_cell.ino`
+  (compilado e enviado à placa real, `arduino:avr:uno`): protocolo de linhas
+  JSON @9600, sem bibliotecas externas e **sem push periódico** (tudo sob
+  demanda, preservando o req/resposta). Placa sem sensores externos, então o
+  firmware é honesto:
+  - LED embarcado (pino 13) como atuador real, com **estado do pino lido de
+    volta** para confirmar a atuação;
+  - telemetria real da placa: `uptime_ms`, RAM livre e `vcc_mv` (referência
+    interna de 1,1 V no A0 — placa sem sensores deixa A0 livre);
+  - `read_sensor`/relé respondem `ok:false` com o motivo (nada inventado).
+- **`PhoneBridge` modo ADB direto** (sem app companion): `read_battery()`
+  (nível, tensão e temperatura **reais** da bateria via `dumpsys`),
+  `get_device_info()` (modelo, Android, uptime), `set_screen()` com
+  keyevent 223/224 e **confirmação de estado físico** (`dumpsys power`),
+  `get_status()` agregado com `simulated: False`. `NCAP_ADB_PATH` e
+  `NCAP_ADB_DEVICE` no servidor apontam o binário adb e o aparelho.
+- **Testes `test_tools_hardware.py`** (17): caminho real vs simulado com
+  interfaces fake (dicionário do SensorAdapter, chamadas síncronas do
+  Arduino, connect lazy, recusa honesta da placa, fontes reais no status).
+
+### Corrigido
+- `ToolGateway` tratava `SensorAdapter.read_sensor()` como objeto
+  (`reading.value`) sendo que retorna **dict** — AttributeError era engolida
+  e a leitura caía sempre no simulado; agora acessa por chave.
+- `ToolGateway` usava `await` em métodos **síncronos** do `ArduinoInterface`
+  (`read_temperature`, `actuate_*`, `get_status`) — TypeError era engolida e
+  nenhuma atuação jamais chegava à placa; agora são chamadas síncronas com
+  `connect()` lazy (`_ensure_arduino`).
+- Resposta `ok:false` do hardware virava "simulado" disfarçado; agora é
+  **falha honesta** carregando a mensagem da placa.
+- `_read_system_status` preenchia placeholders fixos (`cpu_usage` etc.) sem
+  consultar hardware; agora consulta Arduino e telefone reais e só usa
+  placeholders — marcados como simulados — quando **nenhuma** fonte respondeu.
+- `ArduinoInterface.send_command` não descartava entrada obsoleta: a linha de
+  boot do firmware podia ser interpretada como resposta do primeiro comando.
+- Firmware não tolerava espaços em `"cmd": "x"` (JSON do Python padrão);
+  parser agora pula espaços após `:`.
+
+### Validação real (15/10/2026)
+- Placa COM4: status (uptime/RAM/Vcc medidos), LED on/off com confirmação
+  `pin_state` HIGH/LOW, `read_sensor` e relé com `ok:false` honesto.
+- `ArduinoInterface` contra a placa (connect → get_status → actuate → close).
+- `PhoneBridge` contra o Motorola `0062210284` (bateria 64% / 4079 mV /
+  26,8 °C; tela off→on com estado confirmado).
+- **E2E**: `POST /v1/brain/chat {"goal": "status do sistema"}` com os dois
+  aparelhos ligados → evidência com bloco `arduino` (uptime/RAM/Vcc) e
+  `phone` (bateria), `real_sources: 2`, `simulated: false`, digest SHA-256.
+
+### Memória operacional (Fase 5, entregue na rodada anterior)
+- `ncap_brain/memory/operational.py` (`OperationalMemory`, `MemoryEntry`,
+  sessão por padrão `DEFAULT_SESSION`); orquestrador com
+  `execute_plan(goal, context, session_id)`; `ChatRequest.session_id`.
+
+Suítes: **186 core OK** + **75 brain OK**.
+
+---
+
+## [E1-T0 + Brain Fase 1] — 15/10/2026
 
 Liquida a pré-condição de segurança da E1 e integra o pacote do Cérebro
 Central ao repositório canônico, consolidando as três árvores do Desktop em

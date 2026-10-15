@@ -45,11 +45,13 @@ class PhoneBridge:
         baudrate: int = 9600,
         adb_device: Optional[str] = None,
         response_file: str = "/sdcard/ncap_response.json",
+        adb_path: str = "adb",
     ):
         self.port = port
         self.baudrate = baudrate
         self.adb_device = adb_device
         self.response_file = response_file
+        self.adb_path = adb_path
         
         if ArduinoInterface:
             self._arduino = ArduinoInterface(port=port, baudrate=baudrate)
@@ -68,6 +70,117 @@ class PhoneBridge:
             "sensor_pressure": {"type": "pressure", "unit": "hPa"},
             "sensor_motion": {"type": "motion", "unit": "bool"},
             "sensor_proximity": {"type": "proximity", "unit": "cm"},
+        }
+
+    # ------------------------------------------------------------------
+    # Modo ADB direto (sem app companion): telemetria e atuacao reais.
+    # Funciona em qualquer Android com depuracao USB ativa.
+    # ------------------------------------------------------------------
+
+    def _adb_base(self) -> List[str]:
+        cmd = [self.adb_path]
+        if self.adb_device:
+            cmd.extend(["-s", self.adb_device])
+        return cmd
+
+    def run_shell(self, command: str, timeout: float = 10.0) -> Optional[str]:
+        """Executa um comando shell no aparelho; retorna stdout ou None."""
+        try:
+            proc = subprocess.run(
+                self._adb_base() + ["shell", command],
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+            )
+        except Exception:
+            return None
+        if proc.returncode != 0:
+            return None
+        return proc.stdout
+
+    def is_adb_connected(self) -> bool:
+        """True quando o aparelho ADB responde."""
+        out = self.run_shell("echo ok", timeout=5.0)
+        return bool(out and "ok" in out)
+
+    def read_battery(self) -> Optional[Dict]:
+        """Telemetria real de bateria via dumpsys.
+
+        Campos: level (%), voltage_mv (mV), temperature_c (temperatura da
+        BATERIA em C - nao e temperatura ambiente), status, technology.
+        """
+        out = self.run_shell("dumpsys battery")
+        if not out:
+            return None
+        fields: Dict[str, str] = {}
+        wanted = ("level", "voltage", "temperature", "status", "health", "technology")
+        for line in out.splitlines():
+            line = line.strip()
+            for key in wanted:
+                if line.startswith(key + ":"):
+                    fields[key] = line.split(":", 1)[1].strip()
+        if "level" not in fields:
+            return None
+        try:
+            return {
+                "sensor_id": "phone_battery",
+                "level": int(fields.get("level", "0")),
+                "voltage_mv": int(fields.get("voltage", "0")),
+                "temperature_c": int(fields.get("temperature", "0")) / 10.0,
+                "status": fields.get("status", ""),
+                "health": fields.get("health", ""),
+                "technology": fields.get("technology", ""),
+                "unit": "C",
+            }
+        except ValueError:
+            return None
+
+    def get_device_info(self) -> Optional[Dict]:
+        """Identificacao e uptime real do aparelho."""
+        model = self.run_shell("getprop ro.product.model", timeout=5.0)
+        if model is None:
+            return None
+        android = self.run_shell("getprop ro.build.version.release", timeout=5.0)
+        uptime_s: Optional[float] = None
+        uptime_raw = self.run_shell("cat /proc/uptime", timeout=5.0)
+        if uptime_raw:
+            try:
+                uptime_s = float(uptime_raw.split()[0])
+            except (ValueError, IndexError):
+                pass
+        return {
+            "model": model.strip(),
+            "android": (android or "").strip() or None,
+            "uptime_s": uptime_s,
+        }
+
+    def get_screen_state(self) -> Optional[str]:
+        """Estado real da tela: 'on' (Awake) ou 'off'."""
+        out = self.run_shell("dumpsys power")
+        if not out or "mWakefulness=" not in out:
+            return None
+        value = out.split("mWakefulness=", 1)[1].splitlines()[0].strip()
+        return "on" if value == "Awake" else "off"
+
+    def set_screen(self, state: str) -> Dict:
+        """Acorda ('on') ou dorme ('off') a tela via keyevent (atuador real)."""
+        codes = {"on": "224", "off": "223"}  # KEYCODE_WAKEUP / KEYCODE_SLEEP
+        if state not in codes:
+            return {"ok": False, "error": f"unknown state: {state}"}
+        self.run_shell(f"input keyevent {codes[state]}")
+        current = self.get_screen_state()
+        return {"ok": current is not None, "requested": state, "state": current}
+
+    def get_status(self) -> Optional[Dict]:
+        """Status agregado real do aparelho (info + bateria)."""
+        info = self.get_device_info()
+        if info is None:
+            return None
+        battery = self.read_battery()
+        return {
+            "simulated": False,
+            "device": info,
+            "battery": battery,
         }
 
     def _build_adb_command(self, action: str, extras: Dict = None) -> List[str]:

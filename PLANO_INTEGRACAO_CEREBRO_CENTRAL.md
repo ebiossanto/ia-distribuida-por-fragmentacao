@@ -129,8 +129,9 @@ ncap_brain/
 - [ ] Logging estruturado
 - [ ] Readiness probe distinto do liveness
 
-### Fase 5: Memory + RAG (Semana 9-10)
-- [ ] Memória operacional (curto prazo)
+### Fase 5: Memory + RAG (Semana 9-10) — parcialmente concluída
+- [x] Memória operacional (curto prazo) — `memory/operational.py`, sessão por
+  `session_id` (15/10/2026)
 - [ ] Memória episódica (SQLite)
 - [ ] Memória semântica (RAG local - opcional)
 - [ ] Recuperação após reinício
@@ -143,11 +144,14 @@ ncap_brain/
 - [ ] Rate limiting
 - [ ] Benchmark real no i5-3470
 
-### Fase 7: Integração Hardware Real (Semana 13-14)
-- [ ] Sketch Arduino real (temperature sensor)
+### Fase 7: Integração Hardware Real (Semana 13-14) — em andamento
+- [x] Firmware de célula real enviado à placa (`ncap_cell.ino`, build
+  somente-placa: LED pin 13 + telemetria; sem sensores externos — respostas
+  honestas `ok:false`) — 15/10/2026
+- [x] Phone Bridge (ADB) integration — modo ADB direto (bateria/uptime/tela
+  reais do Motorola; sem app companion) — 15/10/2026
 - [ ] MQTT broker real
 - [ ] ESP32 real integration
-- [ ] Phone Bridge (ADB) integration
 - [ ] mDNS/DNS-SD discovery real
 
 ### Fase 8: Documentação + Benchmark (Semana 15-16)

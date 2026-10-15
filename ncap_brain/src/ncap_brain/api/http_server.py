@@ -96,7 +96,12 @@ async def _build_orchestrator(config: BrainConfig) -> BrainOrchestrator:
 
         arduino_interface = ArduinoInterface(port=port, baudrate=baudrate)
         sensor_adapter = SensorAdapter(port=port, baudrate=baudrate)
-        phone_bridge = PhoneBridge()
+        # Telefone como plataforma de telemetria real (modo ADB direto).
+        # NCAP_ADB_PATH/NCAP_ADB_DEVICE permitem apontar o binario e o serial.
+        phone_bridge = PhoneBridge(
+            adb_device=os.getenv("NCAP_ADB_DEVICE") or None,
+            adb_path=os.getenv("NCAP_ADB_PATH", "adb"),
+        )
 
         organism_integration = None
         region_sensor_map = None
