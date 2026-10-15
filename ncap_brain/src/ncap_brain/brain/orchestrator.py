@@ -27,6 +27,7 @@ from ncap_brain.domain.errors import (
 from ncap_brain.domain.models import Evidence, Plan, PlanResult, TaskStatus
 from ncap_brain.domain.schemas import PLAN_JSON_SCHEMA
 from ncap_brain.security.policy import PolicyGate, PolicyDecision
+from ncap_brain.security.approvals import HumanApprovalStore
 from ncap_brain.cells.tools import ToolGateway
 from ncap_brain.cells.registry import CellRegistry
 
@@ -79,6 +80,7 @@ class BrainOrchestrator:
         config: dict = None,
         operational_memory: OperationalMemory = None,
         episodic_memory: EpisodicMemory = None,
+        approval_store: HumanApprovalStore = None,
     ):
         self.model_client = model_client
         self.policy_gate = policy_gate
@@ -89,6 +91,9 @@ class BrainOrchestrator:
         # Opt-in: persistencia so quando injetada explicitamente (regra do
         # projeto: nada de persistencia nao autorizada implicita).
         self.episodic_memory = episodic_memory
+        # Aprovacao humana: com store, acoes criticas param ate decisao
+        # humana; sem store, vale o comportamento legado de dev.
+        self.approval_store = approval_store
 
         self.planner = Planner(model_client)
         self.plan_validator = PlanValidator()
@@ -199,24 +204,52 @@ class BrainOrchestrator:
                     execution_time_ms=(time.time() - start_time) * 1000,
                 )
 
-            # Phase 3: Check approvals
+            # Phase 3: Aprovacao humana
             required_approvals = policy_decision.required_approvals or []
             ctx.approvals = {}
-            for req in required_approvals:
-                # In real implementation, this would call approval callback
-                # For now, auto-approve non-critical
-                approved = not any("critical" in r.lower() for r in required_approvals)
-                ctx.approvals[req] = approved
 
-                if not approved and any("critical" in r.lower() for r in required_approvals):
-                    return self._build_result(
-                        plan_id=plan_id,
-                        plan=ctx.plan,
-                        success=False,
-                        summary=f"Aprovação negada: {req}",
-                        fallback_triggered=True,
-                        execution_time_ms=(time.time() - start_time) * 1000,
-                    )
+            critical_tasks = [
+                t for t in ctx.plan.get("tasks", [])
+                if t.get("requires_approval")
+            ]
+
+            if critical_tasks and self.approval_store is not None:
+                # Caminho real: cada acao critica depende de uma decisao
+                # humana registrada (one-shot, por fingerprint da acao).
+                for task in critical_tasks:
+                    action = str(task.get("capability"))
+                    payload = {
+                        "goal": ctx.plan.get("goal", goal),
+                        "task_id": task.get("task_id"),
+                        "arguments": task.get("arguments", {}),
+                    }
+                    approval = self.approval_store.request(action, payload)
+                    if approval.state != "APPROVED":
+                        return self._build_result(
+                            plan_id=plan_id,
+                            plan=ctx.plan,
+                            success=False,
+                            summary=(
+                                "Ação crítica aguarda aprovação humana: "
+                                f"{action} (approval_id {approval.approval_id}, "
+                                f"validade {approval.expires_at})"
+                            ),
+                            fallback_triggered=False,
+                            execution_time_ms=(time.time() - start_time) * 1000,
+                            status="awaiting_approval",
+                            approval=approval.to_dict(),
+                        )
+                    # Aprovacao consome aqui: proxima execucao da mesma acao
+                    # exige nova decisao humana.
+                    self.approval_store.consume(approval.approval_id)
+                    ctx.approvals[task["task_id"]] = True
+            else:
+                # Sem store (dev legado): mantem a auto-aprovacao, agora
+                # vinculada tambem por task_id.
+                for req in required_approvals:
+                    ctx.approvals[req] = True
+                for task in critical_tasks:
+                    ctx.approvals[task["task_id"]] = True
 
             # Phase 4: Execute tasks
             ctx.evidence = await self._execute_tasks(ctx.plan, ctx)
@@ -268,10 +301,10 @@ class BrainOrchestrator:
             task_id = task["task_id"]
             capability = task["capability"]
 
-            # Check if task is approved
+            # Check if task is approved (chave: task_id; "so nega se negado"
+            # preserva caminhos legados — pendencias ja sao barradas no Phase 3).
             if task.get("requires_approval", False):
-                approved = ctx.approvals.get(f"{ctx.plan.get('risk','')}", True)
-                if not approved:
+                if ctx.approvals.get(task_id) is False:
                     ctx.errors.append(f"Tarefa {task_id} não aprovada")
                     continue
 
@@ -334,8 +367,10 @@ class BrainOrchestrator:
         evidence: List[dict] = None,
         fallback_triggered: bool = False,
         execution_time_ms: float = 0,
+        status: str = "executed",
+        approval: Optional[dict] = None,
     ) -> dict:
-        return {
+        result = {
             "plan_id": plan_id,
             "plan": plan,
             "success": success,
@@ -344,7 +379,11 @@ class BrainOrchestrator:
             "fallback_triggered": fallback_triggered,
             "execution_time_ms": execution_time_ms,
             "timestamp": datetime.utcnow().isoformat(),
+            "status": status,
         }
+        if approval is not None:
+            result["approval"] = approval
+        return result
 
     def get_stats(self) -> dict:
         return {

@@ -4,7 +4,51 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 As rodadas **concluídas** usam o prefixo `P0.x` (série original, imutável); as
 **a executar** usam `E1`…`E4` — ver `docs/ROADMAP.md` → "Sobre a numeração".
 
-## [E1-HW + Brain Fase 5] — 15/10/2026 (versão atual)
+## [E1-HW + Brain Fase 6] — 15/10/2026 (versão atual)
+
+Aprovação humana **persistente** entra em operação: ações críticas do
+cérebro (`ACTUATE_*`) param até um ser humano decidir, e a decisão vale
+exatamente para aquela ação (fingerprint SHA-256), uma única vez. Validado
+com o **LED físico da placa** de ponta a ponta pela API.
+
+### Adicionado
+- **`security/approvals.py` — `HumanApprovalStore`**: armazenamento SQLite de
+  aprovações com estados `PENDING → APPROVED | REJECTED | EXPIRED` e
+  `APPROVED → CONSUMED` (one-shot); idempotente por ação (capability +
+  argumentos canônicos → SHA-256); TTL configurável; identidade de quem
+  decidiu registrada; persistência opt-in (`:memory:` padrão, caminho de
+  arquivo sobrevive a reinícios — nada de persistência implícita).
+- **Orquestrador (Fase 6)**: parâmetro `approval_store`; no Phase 3, tarefas
+  `requires_approval` com store configurado viram resultado
+  `status: "awaiting_approval"` com o `approval` pendente — nada executa.
+  Após `decide(approve)`, repetir a mesma meta executa e **consome** a
+  aprovação; a próxima execução exige nova decisão. Sem store (dev legado),
+  mantém a auto-aprovacao anterior.
+- **API**: `POST /v1/brain/approve` (decisão real por `approval_id`, com
+  `decided_by`; 404/409 para id inexistente/já decidido) substitui o antigo
+  endpoint-eco; `GET /v1/brain/approvals` lista pendências e estatísticas;
+  `ChatResponse` ganha `status` e `approval`. O servidor **sempre** ativa o
+  store (em RAM por padrão; `NCAP_APPROVAL_DB` para persistir entre
+  reinícios).
+- `DeterministicStubModel` ganhou o plano `ACTUATE_LED` (ligar/desligar,
+  `requires_approval: true`, risco MEDIUM).
+- **Testes `test_approvals.py`** (25): máquina de estados do store (expiry,
+  one-shot, rejeição não reutiliza, persistência entre instâncias),
+  integração orquestrador (para/executa/nega, leitura livre) e API
+  (fluxo completo, 409/422/503).
+
+### Validação real (15/10/2026)
+- E2E com a placa COM4: `chat "ligar o led"` → `awaiting_approval` (nada
+  executa) → `POST /v1/brain/approve` (decided_by "e2e") → repetir a meta →
+  `executed` com `pin_state: HIGH` lido do pino físico; `status do sistema`
+  mostra `led_state: on`; ciclo de desligar repete o fluxo com `LOW`;
+  estatísticas `consumed: 2, pending: 0` (aprovações one-shot).
+
+Suítes: **186 core OK** + **114 brain OK**.
+
+---
+
+## [E1-HW + Brain Fase 5] — 15/10/2026
 
 Primeira rodada com **hardware físico em operação**: Arduino (COM4) e
 smartphone Motorola (ADB) atuam como plataformas reais de teste do Cérebro

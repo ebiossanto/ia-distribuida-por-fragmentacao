@@ -103,18 +103,23 @@ class TestMetricsEndpoint:
 
 
 class TestApproveEndpoint:
-    def test_approve_defaults_true(self, client):
-        resp = client.post("/v1/brain/approve/plan-1/task-1")
-        assert resp.status_code == 200
-        assert resp.json() == {
-            "plan_id": "plan-1",
-            "task_id": "task-1",
-            "approved": True,
-        }
+    """Endpoint de aprovação humana (fluxo completo em test_approvals.py)."""
 
-    def test_approve_reject(self, client):
+    def test_approve_requires_payload(self, client):
+        resp = client.post("/v1/brain/approve", json={})
+        assert resp.status_code == 422
+
+    def test_approve_invalid_decision_rejected(self, client):
         resp = client.post(
-            "/v1/brain/approve/plan-1/task-1", params={"approved": "false"}
+            "/v1/brain/approve",
+            json={"approval_id": "x", "decision": "talvez"},
         )
-        assert resp.status_code == 200
-        assert resp.json()["approved"] is False
+        assert resp.status_code == 422
+
+    def test_approve_503_without_store(self, client):
+        # O orquestrador injetado neste fixture não tem approval_store.
+        resp = client.post(
+            "/v1/brain/approve",
+            json={"approval_id": "x", "decision": "approve"},
+        )
+        assert resp.status_code == 503

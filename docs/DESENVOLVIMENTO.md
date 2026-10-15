@@ -290,7 +290,7 @@ Registrar aqui toda dívida identificada; zerar ou justificar a cada rodada.
 | ~~Cursor de paginação **não é vinculado ao solicitante** (P0.8c)~~ | **Resolvido (E1-T0, 15/10/2026)**: cursor embute `requester_replica_id`; `_decode_cursor` valida contra o `sender_id` autenticado | — |
 | Cursor de paginação embute a lista **inteira** de `message_id` | Token cresce linearmente com o inventário | E2 |
 | `LlamaCppClient` do `ncap_brain` nunca testado contra servidor real | Só o stub determinístico foi exercitado | E1 |
-| Aprovação humana no `PolicyGate` é stub (auto-resposta) | `ACTUATE_*` roda sem confirmação externa em dev | E1 |
+| ~~Aprovação humana no `PolicyGate` é stub (auto-resposta)~~ | **Resolvido (E1-HW/Fase 6, 15/10/2026)**: `HumanApprovalStore` persistente (one-shot por fingerprint, TTL, `NCAP_APPROVAL_DB`); servidor sempre ativa; E2E real com LED físico via `POST /v1/brain/approve` | — |
 | ~~Integração hardware do `ncap_brain` nunca executada em máquina real~~ | **Resolvido (E1-HW, 15/10/2026)**: firmware `ncap_cell` na placa COM4 + modo ADB direto no `PhoneBridge`; 5 defeitos do `ToolGateway` corrigidos (dict, `await` em síncrono, connect lazy, `ok:false` honesto, status real); E2E com evidência medida | — |
 | `vcc_mv` via bandgap interno (1,1 V) **sem calibração individual** | Leitura real mas com tolerância do bandgap (±10%): mediu 5209 mV numa placa USB de 5 V | contínuo |
 | Tocha/lights do Motorola **indisponível** via shell (`cmd lights` inexistente) | Atuação do telefone limitada a tela on/off | E1 |
@@ -310,7 +310,7 @@ python -m unittest discover -s tests -v
 
 # cérebro central (ncap_brain) — pacote separado, instalável com pip install -e ncap_brain
 cd ncap_brain
-python -m pytest tests -v                       # 88 testes (domínio, planner, política, governança, API, hardware, memória)
+python -m pytest tests -v                       # 114 testes (domínio, planner, política, governança, API, hardware, memória, aprovações)
 python -m ncap_brain.main                       # sobe a API em http://127.0.0.1:8090
 # NCAP_MODEL_TYPE=stub (padrão) ou NCAP_MODEL_TYPE=llama_cpp + NCAP_MODEL_PATH p/ GGUF real
 

@@ -137,10 +137,12 @@ ncap_brain/
 - [ ] Memória semântica (RAG local - opcional)
 - [ ] Recuperação após reinício
 
-### Fase 6: Segurança + Produção (Semana 11-12)
+### Fase 6: Segurança + Produção (Semana 11-12) — em andamento
 - [ ] Sandbox de execução
 - [ ] Autenticação API
-- [ ] Aprovação humana persistente
+- [x] Aprovação humana persistente — `security/approvals.py`
+  (`HumanApprovalStore`, one-shot por fingerprint; servidor sempre ativa;
+  `NCAP_APPROVAL_DB` para persistir) + `POST /v1/brain/approve` — 15/10/2026
 - [ ] Circuit breaker
 - [ ] Rate limiting
 - [ ] Benchmark real no i5-3470

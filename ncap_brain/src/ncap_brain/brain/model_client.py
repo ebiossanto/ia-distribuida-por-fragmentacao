@@ -133,6 +133,25 @@ class DeterministicStubModel(ModelClient):
                 fallback="informar que a leitura de luz falhou",
             )
 
+        if "led" in goal_lower:
+            state = "off" if ("deslig" in goal_lower or "apaga" in goal_lower) else "on"
+            return Plan(
+                goal=goal,
+                risk="MEDIUM",
+                tasks=[
+                    {
+                        "task_id": "led-1",
+                        "capability": "ACTUATE_LED",
+                        "target_scope": "laboratory",
+                        "arguments": {"state": state},
+                        "timeout_ms": 3000,
+                        "requires_approval": True,
+                    }
+                ],
+                success_condition="LED acionado com confirmação do pino físico",
+                fallback="informar que a atuação do LED falhou",
+            )
+
         if "relé" in goal_lower or "rele" in goal_lower or "relay" in goal_lower:
             return Plan(
                 goal=goal,

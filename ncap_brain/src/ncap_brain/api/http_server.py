@@ -48,6 +48,14 @@ class ChatResponse(BaseModel):
     execution_time_ms: float
     plan: dict
     timestamp: str
+    status: str = "executed"
+    approval: Optional[dict] = None
+
+
+class ApprovalDecisionRequest(BaseModel):
+    approval_id: str = Field(..., min_length=1, max_length=64)
+    decision: str = Field(..., pattern="^(approve|reject)$")
+    decided_by: str = Field(default="operator", min_length=1, max_length=64)
 
 
 class HealthResponse(BaseModel):
@@ -86,6 +94,18 @@ async def _build_orchestrator(config: BrainConfig) -> BrainOrchestrator:
         except Exception as exc:
             print(f"Episodic memory disabled: {exc}")
 
+    # Aprovacao humana: SEMPRE ativa no servidor — acoes criticas (ACTUATE_*)
+    # param ate um ser humano decidir via POST /v1/brain/approve. Persistente
+    # entre reinicios so quando NCAP_APPROVAL_DB aponta um caminho.
+    approval_db = os.getenv("NCAP_APPROVAL_DB")
+    try:
+        from ncap_brain.security.approvals import HumanApprovalStore
+
+        approval_store = HumanApprovalStore(approval_db or ":memory:")
+    except Exception as exc:  # pragma: cover defensivo
+        print(f"Approval store disabled: {exc}")
+        approval_store = None
+
     orchestrator = BrainOrchestrator(
         model_client=model_client,
         policy_gate=PolicyGate(),
@@ -93,6 +113,7 @@ async def _build_orchestrator(config: BrainConfig) -> BrainOrchestrator:
         cell_registry=CellRegistry(),
         config={},
         episodic_memory=episodic_memory,
+        approval_store=approval_store,
     )
 
     # Hardware: construir objetos e anexar sem abrir portas (connect() e explicito).
@@ -246,10 +267,34 @@ def create_app(
     async def metrics():
         return Response(generate_latest(), media_type="text/plain")
 
-    @app.post("/v1/brain/approve/{plan_id}/{task_id}")
-    async def approve_task(plan_id: str, task_id: str, approved: bool = True):
-        """Approve or reject a task requiring approval (fase posterior: persistencia)."""
-        return {"plan_id": plan_id, "task_id": task_id, "approved": approved}
+    @app.post("/v1/brain/approve")
+    async def approve(body: ApprovalDecisionRequest, request: Request):
+        """Registra a decisao humana sobre uma acao critica pendente."""
+        orch: BrainOrchestrator = request.app.state.orchestrator
+        store = orch.approval_store
+        if store is None:
+            raise HTTPException(status_code=503, detail="Approval store not configured")
+        try:
+            approval = store.decide(
+                body.approval_id,
+                approved=body.decision == "approve",
+                decided_by=body.decided_by,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc))
+        return approval.to_dict()
+
+    @app.get("/v1/brain/approvals")
+    async def list_approvals(request: Request):
+        """Lista aprovacoes pendentes (e estatisticas do armazenamento)."""
+        orch: BrainOrchestrator = request.app.state.orchestrator
+        store = orch.approval_store
+        if store is None:
+            raise HTTPException(status_code=503, detail="Approval store not configured")
+        return {
+            "pending": [a.to_dict() for a in store.pending()],
+            "stats": store.stats(),
+        }
 
     @app.exception_handler(Exception)
     async def global_exception_handler(request: Request, exc: Exception):
