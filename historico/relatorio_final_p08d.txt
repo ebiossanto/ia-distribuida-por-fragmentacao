@@ -1,0 +1,74 @@
+================================================================================
+RELATORIO FINAL DE VALIDACAO - RODADA P0.8d (ENTREGA CONCLUIDA)
+================================================================================
+
+1. BASE DO PROJETO
+- Repository: ia-distribuida-por-fragmentacao (privado, ebiossanto)
+- Branch: main (tree limpa)
+- Tags: P0.7 P0.8 P0.8b P0.8c
+- Commit atual: b3c6bc2  Rodada P0.8d
+
+2. TESTES
+- Suite unittest: 203 testes OK
+- Arquivos de teste: 16 (8 originais + 8 do merge)
+- Ferramentas: mypy OK, pytest OK
+
+3. SEGURANCA E REGRAS
+- Anti-entropia periodica: bloqueada (D17) - synchronize() apenas em anti_entropy*.py
+- Auto-instalacao: excluida - nenhum modulo inicia server em importacao
+- Replicacao automatica: excluida - serve apenas sob chamada explicit serve_operational_api()
+- Bind HTTP default: 127.0.0.1 (loopback) - 0.0.0.0 requer NCAP_OPERATIONAL_EXPOSE=yes
+- DB path default: obrigatorio - nenhum arquivo criado implicitamente
+- Log HTTP: religado - log_message grava todas as operacoes
+
+4. MERGE INTEGRACAO (P1.9-P2.2 + overlay P2.2)
+- 6 arquivos modificados, 10 novos
+- Novos experimentos: 16 (anti_entropy_joint, anti_entropy_ncap, group_formation,
+  joint_reconfiguration, operational_api, organism_registry, persistent_evidence,
+  persistent_registry, regional_bft_dna, view_change, snapshot_limits_metrics,
+  distributed_confirmation, equivocation_proof, governance_lifecycle,
+  governance_partition, region_formation)
+- 2 novos testes: test_snapshot_limits_metrics, test_operational_api
+- 2 novos docs: OPERACIONAL_METRICS_HEALTH.md, secoes P1.9-P2.2 em RESUMOS_ANTI_ENTROPIA_NCAP.md
+- Deployment: Dockerfile, docker-compose.yml, deploy/k8s, deploy/prometheus
+- Nova politica de bind: opt-in explicit via NCAP_OPERATIONAL_EXPOSE=yes
+
+5. ARQUITETURA E DETERMINISMO
+- Deterministicos (7, exit 0 + identico em 2 execucoes):
+  anti_entropy_joint, anti_entropy_ncap, group_formation,
+  joint_reconfiguration, persistent_registry, region_formation,
+  snapshot_limits_metrics
+- Variaveis conhecidas (9, exit 0 mas diferem entre execucoes):
+  distributed_confirmation (event_id + replicas ED25519)
+  equivocation_proof (digest dependente de ordem)
+  governance_lifecycle (resultado do ciclo)
+  governance_partition (resultado do ciclo)
+  operational_api (checked_at timestamp - 1 linha)
+  organism_registry (gossip + GR evento)
+  persistent_evidence (prova persistente)
+  regional_bft_dna (dna_head)
+  view_change (mudanca de view)
+- Exemplo de variancia: operational_api.checked_at timestamp entre execucoes
+
+6. NUMERACAO (Roadmap)
+- Tags P0.8c no roadmap: presentes
+- Menções E1 em ROADMAP: presentes
+- T0 status: [~] pendente para E1 (nao bloqueia entrega atual)
+- Convencao: labels P0.x sem qualificador = repositorio; ramo P1.8 citado como tal
+
+7. DIVIDAS DOCUMENTADAS
+- D13 (GovernancePolicy vs MembershipPolicy): resolvido - reaplicado GovernancePolicy (6 ocorrencias em governance_persistence.py + __init__.py)
+- D14 (rotacao de chave): resolvido - signer_id (4) e signature (2) reaplicados; previous_public_key (5) no MemberRecord
+- D17 (anti-entropia periodicica): bloqueada - D17 no roadmap, synchronize() apenas em anti_entropy*.py, sem timer/rotina em fundo
+- D18 (rotulos P0.x/P1.x): documentado - convencao P0.x=s repositorio, ramo P1.8
+- T0 (cursor vinculado solicitante): [~] pendente para Fase E1 (nao bloqueia entrega atual)
+
+8. ARTEFATOS GRAVADOS
+- Commit b3c6bc2: Rodada P0.8d (1/3: merge) + Rodada P0.8d (2/3: seguranca e deploy)
+- 203 testes OK
+- 7 experimentos deterministically reproduziveis
+- Seguranca por design: bind opt-in, sem persistencia nao autorizada, sem replicacao automatica
+
+================================================================================
+FIM DO RELATORIO
+================================================================================
