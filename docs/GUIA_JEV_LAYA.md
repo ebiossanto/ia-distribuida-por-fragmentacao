@@ -70,12 +70,20 @@ python experiments/train_ncap_laya.py
 Checkpoint base esperado (Laya oficial), por defeito em:
 `~/.cache/huggingface/hub/models--convaiinnovations--laya/snapshots/<hash>/`.
 
-Medição de custo nesta máquina (i5-3470, 4 núcleos):
+Medição de custo nesta máquina (i5-3470, 4 núcleos; sequência real ~86 tokens):
 
-- encoder ~0.85 s/item e cabeça ~0.055 s/item (forward, batch 8; sequência real
-  ~86 tokens) — ver `experiments/bench_ncap_laya.py`.
-- Com o cache do encoder, uma corrida de ~350 linhas × 8 épocas fica em
-  ~60–75 min (sem o cache seriam horas).
+- **Forward isolado** (`experiments/bench_ncap_laya.py`, batch 8): encoder
+  ~0,85 s/item e cabeça ~0,055 s/item — o encoder é **94% do forward**.
+- **Treino real** (forward + backward, micro-lote 8): o encoder leva ~12 s por
+  lote e a cabeça ~5,8 s. O cache do encoder derruba o lote de ~13,3 s para
+  ~5,8 s, mas o **backward da cabeça passa a dominar**.
+- Consequência prática: a **época 1 custa ~30 min** (preenche o cache do
+  encoder) e cada **época seguinte ~13 min**. Uma corrida de ~300 linhas × 5
+  épocas fica em ~95 min. Mais dados aumentam o custo de forma quase linear;
+  mais épocas são relativamente baratas.
+- Verificação do cache: `experiments/bench_ncap_laya.py` e o self-check embutido
+  (`padding_diff` ~3e-05) — o padding não altera as posições reais.
+
 
 ## 3. Avaliação da assertividade
 
