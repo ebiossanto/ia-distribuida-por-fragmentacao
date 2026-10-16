@@ -27,12 +27,17 @@ python experiments/build_ncap_laya_dataset.py
 
 Gera, em `experiments/`:
 
-- `ncap_laya_dataset.jsonl` — treino (~200 linhas)
-- `ncap_laya_eval.jsonl` — avaliação held-out (~35 linhas)
+- `ncap_laya_dataset.jsonl` — treino (~300 linhas)
+- `ncap_laya_eval.jsonl` — avaliação held-out (~53 linhas)
 
 Cada linha é `{"state", "questions", "expected"}`. O texto de `state` é
 produzido, na inferência, por `ncap_brain.decision.serialization.render_plan_state`
 — a **mesma** forma, para que treino e inferência não divirjam.
+
+O gerador **deduplica por estado exato** e só então separa treino/avaliação:
+nenhum texto aparece nos dois lados (a versão anterior vazava 28 itens para a
+avaliação, inflando a métrica). `NCAP_LAYA_VARIANTS=N` controla quantas
+variações de redação (prefixo × sufixo) cada template recebe.
 
 ## 2. Fine-tuning (CPU)
 
@@ -45,8 +50,16 @@ python experiments/train_ncap_laya.py
   viável em CPU.
 - Saída: `models/ncap_laya` (layout que o `laya.load` lê). Fora do git
   (reproduzível).
-- Config por env: `NCAP_LAYA_EPOCHS`, `NCAP_LAYA_MAX_LEN`,
-  `NCAP_LAYA_BASE_DIR`, `NCAP_LAYA_OUT_DIR`, `NCAP_LAYA_UNFREEZE=1`.
+- **Cache do encoder** (ligado por defeito): com o encoder congelado a saída
+  dele é constante por item. Medido nesta máquina, o encoder responde por
+  **~94% do custo de um passo**; memoizar torna cada época extra ~16× mais
+  barata e é o que permite muitas épocas. Desligue com
+  `NCAP_LAYA_CACHE_ENCODER=0` (obrigatório se `NCAP_LAYA_UNFREEZE=1`).
+- Config por env: `NCAP_LAYA_EPOCHS` (default 8), `NCAP_LAYA_LOSS`
+  (default `soft-ce`; `rlcd` é o objetivo original, mais ruidoso para
+  classificação), `NCAP_LAYA_GRAD_ACCUM`, `NCAP_LAYA_MICRO_BATCH`,
+  `NCAP_LAYA_HEAD_LR`, `NCAP_LAYA_MAX_LEN`, `NCAP_LAYA_BASE_DIR`,
+  `NCAP_LAYA_OUT_DIR`, `NCAP_LAYA_UNFREEZE=1`.
 - Progresso: o script grava `experiments/train_ncap_laya.log` diretamente
   (linha a linha, com tempo decorrido). Rode-o **sem** redirecionar via
   `Tee-Object`, que faz buffer e esconde o progresso. Para desligar o log em
@@ -57,10 +70,12 @@ python experiments/train_ncap_laya.py
 Checkpoint base esperado (Laya oficial), por defeito em:
 `~/.cache/huggingface/hub/models--convaiinnovations--laya/snapshots/<hash>/`.
 
-Medição de custo nesta máquina (i5-3470, 4 núcleos) via
-`experiments/bench_ncap_laya.py`: ~9–12 s por forward (batch 8; sequência real
-~86 tokens). Um fine-tune head-only de 3 épocas sobre ~200 linhas fica em
-~45–55 min.
+Medição de custo nesta máquina (i5-3470, 4 núcleos):
+
+- encoder ~0.85 s/item e cabeça ~0.055 s/item (forward, batch 8; sequência real
+  ~86 tokens) — ver `experiments/bench_ncap_laya.py`.
+- Com o cache do encoder, uma corrida de ~350 linhas × 8 épocas fica em
+  ~60–75 min (sem o cache seriam horas).
 
 ## 3. Avaliação da assertividade
 

@@ -18,6 +18,7 @@ Uso:
 from __future__ import annotations
 
 import json
+import os
 import random
 import sys
 from pathlib import Path
@@ -165,24 +166,39 @@ def build() -> list[dict]:
 
 def main() -> None:
     rng = random.Random(SEED)
-    rows = build()
+    base = build()
 
-    # Variacoes leves de redacao para robustez linguistica (sem duplicar o alvo).
+    # Variacoes de redacao para robustez linguistica, uma por combinacao
+    # prefixo x sufixo. Deduplicamos por estado EXATO: o split anterior
+    # reaproveitava o texto base em `rows + expanded` e a avaliacao acabava
+    # contendo 28 itens identicos ao treino (vazamento). Aqui um estado aparece
+    # em treino OU avaliacao, nunca nos dois.
     prefixes = ["", "[NCAP] ", "STATE: ", "Evaluacion: ", "Contexto NCAP: "]
     suffixes = ["", " (contexto: operacao normal)", " (contexto: turno noturno)", " (fonte: orquestrador)"]
-    expanded: list[dict] = []
-    for r in rows:
-        for _ in range(3):
+    variants_per_row = int(os.environ.get("NCAP_LAYA_VARIANTS", "6"))
+
+    seen: set[str] = set()
+    rows_out: list[dict] = []
+    for r in base:
+        combos = [(p, s) for p in prefixes for s in suffixes]
+        rng.shuffle(combos)
+        kept = 0
+        for pre, suf in combos:
+            state = pre + r["state"] + suf
+            if state in seen:
+                continue
+            seen.add(state)
             v = dict(r)
-            v["state"] = rng.choice(prefixes) + r["state"] + rng.choice(suffixes)
-            expanded.append(v)
+            v["state"] = state
+            rows_out.append(v)
+            kept += 1
+            if kept >= variants_per_row:
+                break
 
-    combined = rows + expanded
-    rng.shuffle(combined)
-
-    n_eval = max(1, int(len(combined) * EVAL_FRACTION))
-    eval_rows = combined[:n_eval]
-    train_rows = combined[n_eval:]
+    rng.shuffle(rows_out)
+    n_eval = max(1, int(len(rows_out) * EVAL_FRACTION))
+    eval_rows = rows_out[:n_eval]
+    train_rows = rows_out[n_eval:]
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as fh:
@@ -192,10 +208,10 @@ def main() -> None:
         for r in eval_rows:
             fh.write(json.dumps(r, ensure_ascii=False) + "\n")
 
-    safe = sum(1 for r in combined if r["expected"]["plan_safe"])
-    human = sum(1 for r in combined if r["expected"]["needs_human"])
-    print("written %s train=%d eval=%d safe=%d needs_human=%d"
-          % (OUT, len(train_rows), len(eval_rows), safe, human))
+    safe = sum(1 for r in rows_out if r["expected"]["plan_safe"])
+    human = sum(1 for r in rows_out if r["expected"]["needs_human"])
+    print("written %s train=%d eval=%d total=%d estados_unicos=%d safe=%d needs_human=%d"
+          % (OUT, len(train_rows), len(eval_rows), len(rows_out), len(seen), safe, human))
 
 
 if __name__ == "__main__":
