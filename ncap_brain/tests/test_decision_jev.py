@@ -111,6 +111,68 @@ class TestJevConfig:
         assert isinstance(client, FakeJevClient)
 
 
+class TestHttpJevClient:
+    """Validates the Jev `/v1/systemone` wire parsing with a stub server."""
+
+    @staticmethod
+    def _serve(payload):
+        import threading
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = json.dumps(payload).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        srv = HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        return srv
+
+    def test_parses_wire_response(self):
+        from ncap_brain.decision import HttpJevClient, JevConfig
+
+        payload = {"answers": {
+            "plan_safe": {"type": "noul", "noul": 0.1},
+            "needs_human": {"type": "noul", "noul": 0.9},
+            "actuation": {"type": "choice", "choice": "read", "confidence": 0.8,
+                          "probabilities": {"none": 0.1, "read": 0.8,
+                                            "safe_actuate": 0.05, "critical": 0.05}},
+            "scope": {"type": "choice", "choice": "cell", "confidence": 0.7,
+                      "probabilities": {"self": 0.1, "cell": 0.7,
+                                        "region": 0.1, "system": 0.1}},
+        }}
+        srv = self._serve(payload)
+        try:
+            client = HttpJevClient(JevConfig(
+                enabled=True, url="http://127.0.0.1:%d" % srv.server_address[1]))
+            assert client.enabled is True
+            pack = client.decide("Plan goal: x | tasks: temp-1 capability=READ_TEMPERATURE "
+                                 "target=lab arguments={} requires_approval=False | risk=LOW")
+            assert pack.safe() is False
+            assert pack.needs_human() is True
+            assert pack.actuation() == "read"
+            assert pack.scope() == "cell"
+        finally:
+            srv.shutdown()
+
+    def test_unreachable_server_abstains(self):
+        from ncap_brain.decision import HttpJevClient, JevConfig
+
+        client = HttpJevClient(JevConfig(enabled=True, url="http://127.0.0.1:1"))
+        pack = client.decide("Plan goal: x | tasks: t-1 capability=READ_LIGHT target=lab"
+                             " arguments={} requires_approval=False | risk=LOW")
+        assert pack.safe() is True           # fail-open
+        assert pack.needs_human() is False
+        assert pack.results == {} or not pack.decided()
+
+
 class TestEnvWiring:
     def test_disabled_env_returns_none(self, monkeypatch):
         from ncap_brain.decision import build_jev_client_from_env
