@@ -5,6 +5,7 @@ from .client import (
     JevClient,
     LocalJevClient,
     build_jev_client,
+    build_jev_client_from_env,
 )
 from .config import DEFAULT_QUESTIONS, JevConfig
 from .models import DecisionPack, DecisionResult
@@ -20,6 +21,7 @@ __all__ = [
     "HttpJevClient",
     "DEFAULT_QUESTIONS",
     "build_jev_client",
+    "build_jev_client_from_env",
     "render_plan_state",
     "render_task",
 ]

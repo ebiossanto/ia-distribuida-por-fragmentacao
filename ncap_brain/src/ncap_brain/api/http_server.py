@@ -113,9 +113,21 @@ async def _build_orchestrator(config: BrainConfig) -> BrainOrchestrator:
         print(f"Approval store disabled: {exc}")
         approval_store = None
 
+    # System-1 (Jev/Laya): opt-in via NCAP_JEV_MODEL_DIR / NCAP_JEV_URL.
+    # Sem configuracao o cliente e None e o gate se comporta como antes.
+    decision_client = None
+    try:
+        from ncap_brain.decision import build_jev_client_from_env
+
+        decision_client = build_jev_client_from_env()
+        if decision_client is not None:
+            print(f"Jev/System-1 habilitado: {type(decision_client).__name__}")
+    except Exception as exc:  # pragma: cover defensivo - nunca derruba o servidor
+        print(f"Jev/System-1 desabilitado: {exc}")
+
     orchestrator = BrainOrchestrator(
         model_client=model_client,
-        policy_gate=PolicyGate(),
+        policy_gate=PolicyGate(decision_client=decision_client),
         tool_gateway=ToolGateway(),
         cell_registry=CellRegistry(),
         config={},

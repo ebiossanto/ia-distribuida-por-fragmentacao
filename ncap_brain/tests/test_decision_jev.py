@@ -111,6 +111,32 @@ class TestJevConfig:
         assert isinstance(client, FakeJevClient)
 
 
+class TestEnvWiring:
+    def test_disabled_env_returns_none(self, monkeypatch):
+        from ncap_brain.decision import build_jev_client_from_env
+
+        for var in ("NCAP_JEV_MODEL_DIR", "NCAP_JEV_URL", "NCAP_JEV_ENABLED"):
+            monkeypatch.delenv(var, raising=False)
+        assert build_jev_client_from_env() is None
+
+    def test_remote_env_returns_client(self, monkeypatch):
+        from ncap_brain.decision import build_jev_client_from_env
+
+        monkeypatch.delenv("NCAP_JEV_MODEL_DIR", raising=False)
+        monkeypatch.setenv("NCAP_JEV_URL", "http://127.0.0.1:11435")
+        client = build_jev_client_from_env()
+        assert isinstance(client, HttpJevClient)
+
+    def test_enabled_flag_without_backend_returns_fake(self, monkeypatch):
+        from ncap_brain.decision import build_jev_client_from_env
+
+        monkeypatch.delenv("NCAP_JEV_MODEL_DIR", raising=False)
+        monkeypatch.delenv("NCAP_JEV_URL", raising=False)
+        monkeypatch.setenv("NCAP_JEV_ENABLED", "1")
+        client = build_jev_client_from_env()
+        assert isinstance(client, FakeJevClient)
+
+
 class TestPolicyGateJev:
     def test_safe_plan_allowed(self):
         gate = PolicyGate(decision_client=FakeJevClient())

@@ -278,3 +278,16 @@ def build_jev_client(config: Optional[JevConfig] = None) -> JevClient:
     if cfg.using_remote:
         return HttpJevClient(cfg)
     return FakeJevClient(cfg)
+
+
+def build_jev_client_from_env() -> Optional[JevClient]:
+    """Client dictated by the environment, or ``None`` when the Jev is off.
+
+    Returning ``None`` keeps the previous behaviour byte-for-byte when no
+    ``NCAP_JEV_MODEL_DIR``/``NCAP_JEV_URL``/``NCAP_JEV_ENABLED`` is set, so the
+    integration is strictly opt-in.
+    """
+    cfg = JevConfig.from_env()
+    if not cfg.enabled:
+        return None
+    return build_jev_client(cfg)
