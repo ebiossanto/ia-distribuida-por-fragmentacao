@@ -28,6 +28,12 @@ e o comportamento sem configuração é idêntico ao anterior.
   integração e modo `laya-serve`).
 
 ### Corrigido / endurecido
+- **Consistência treino↔inferência** (`decision/config.py`,
+  `decision/serialization.py`): o texto das perguntas (`plan_safe`/`scope`) e o
+  formato das tarefas (`tasks: {…}`, com chaves) agora são idênticos aos do
+  dataset de fine-tuning. `build_ncap_laya_dataset.py` importa
+  `DEFAULT_QUESTIONS` (fonte única) e um teste guarda a invariante — sem isso o
+  head via, em produção, um estado que nunca viu no treino.
 - **Abstenção fail-open** (`decision/models.py`): confiança abaixo do limite
   **não** é resposta negativa — `safe()`/`needs_human()` seguem como antes.
 - **`LocalJevClient`** só passa `min_confidence` ao Laya quando o limite é > 0.

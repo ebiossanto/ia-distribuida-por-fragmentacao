@@ -52,7 +52,10 @@ def render_plan_state(plan: Any, extra: str = "") -> str:
     if hasattr(risk, "value"):
         risk = risk.value
     tasks = _field(plan, "tasks", []) or []
-    task_text = " ".join(render_task(t) for t in tasks)
+    # O dataset renderiza cada tarefa entre chaves: "tasks: {task-1 ...}".
+    # Manter o mesmo formato evita que o head veja estados fora da distribuicao
+    # de treino.
+    task_text = " ".join("{%s}" % render_task(t) for t in tasks)
     state = "Plan goal: {goal} | tasks: {tasks} | risk={risk}".format(
         goal=goal, tasks=task_text, risk=risk)
     if extra:

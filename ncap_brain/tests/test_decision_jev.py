@@ -47,7 +47,7 @@ class TestSerialization:
                      [_task("temp-1", "READ_TEMPERATURE")])
         assert render_plan_state(plan) == (
             "Plan goal: verificar temperatura | tasks: "
-            "temp-1 capability=READ_TEMPERATURE target=lab arguments={} requires_approval=False "
+            "{temp-1 capability=READ_TEMPERATURE target=lab arguments={} requires_approval=False} "
             "| risk=LOW"
         )
 
