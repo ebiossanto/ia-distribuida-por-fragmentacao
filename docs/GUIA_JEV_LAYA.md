@@ -47,6 +47,12 @@ python experiments/train_ncap_laya.py
   (reproduzível).
 - Config por env: `NCAP_LAYA_EPOCHS`, `NCAP_LAYA_MAX_LEN`,
   `NCAP_LAYA_BASE_DIR`, `NCAP_LAYA_OUT_DIR`, `NCAP_LAYA_UNFREEZE=1`.
+- Progresso: o script grava `experiments/train_ncap_laya.log` diretamente
+  (linha a linha, com tempo decorrido). Rode-o **sem** redirecionar via
+  `Tee-Object`, que faz buffer e esconde o progresso. Para desligar o log em
+  arquivo, `NCAP_LAYA_LOG=0`.
+- Checkpoint intermediário: o Laya grava `models/ncap_laya/checkpoint_latest`
+  ao fim de cada época.
 
 Checkpoint base esperado (Laya oficial), por defeito em:
 `~/.cache/huggingface/hub/models--convaiinnovations--laya/snapshots/<hash>/`.

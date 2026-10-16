@@ -18,6 +18,7 @@ Uso:
 from __future__ import annotations
 
 import os
+import sys
 import time
 from pathlib import Path
 
@@ -33,9 +34,43 @@ DATA = ROOT / "experiments" / "ncap_laya_dataset.jsonl"
 EVAL = ROOT / "experiments" / "ncap_laya_eval.jsonl"
 
 
+class _TeeLogger:
+    """stdout que ecoa no console e grava num arquivo linha a linha (com tempo).
+
+    O ``Tee-Object`` do PowerShell faz buffer e esconde o progresso de um job
+    longo; gravar direto do Python garante visibilidade.
+    """
+
+    def __init__(self, console, path: Path):
+        self._console = console
+        self._file = open(path, "w", encoding="utf-8", buffering=1)
+        self._t0 = time.time()
+        self._pending = ""
+
+    def write(self, text: str) -> int:
+        self._console.write(text)
+        self._pending += text
+        while "\n" in self._pending:
+            line, self._pending = self._pending.split("\n", 1)
+            self._file.write("[%7.1fs] %s\n" % (time.time() - self._t0, line))
+        return len(text)
+
+    def flush(self) -> None:
+        self._console.flush()
+        self._file.flush()
+
+    def isatty(self) -> bool:
+        return False
+
+
 def main() -> int:
     os.environ.setdefault("USE_TF", "0")
     os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+
+    log_path = ROOT / "experiments" / "train_ncap_laya.log"
+    if os.environ.get("NCAP_LAYA_LOG", "1") != "0" and not isinstance(sys.stdout, _TeeLogger):
+        sys.stdout = _TeeLogger(sys.__stdout__, log_path)
+    print("log    :", log_path, flush=True)
 
     import torch
     from laya.train import TrainConfig, dry_run, finetune
