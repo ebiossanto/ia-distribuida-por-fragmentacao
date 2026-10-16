@@ -42,8 +42,22 @@ e o comportamento sem configuração é idêntico ao anterior.
   `Tee-Object` do PowerShell bufferizava e escondia o progresso).
 - **`HttpJevClient`** validado com servidor stub (protocolo `/v1/systemone`):
   resposta completa e indisponibilidade (fail-open).
+- **Dataset sem vazamento** (`experiments/build_ncap_laya_dataset.py`): o gerador
+  somava as linhas-base às variações e só então dividia, repetindo estados nos
+  dois lados — o Laya reportava `eval_mode="overlapping_eval"` (28 itens em
+  comum) e a acurácia saía inflada. Agora **deduplica por estado exato antes de
+  separar**: 354 estados únicos, sobreposição **zero**. Dois testes guardam a
+  invariante (estados únicos e sem interseção treino/avaliação).
+- **Cache do encoder** (`experiments/train_ncap_laya.py`): o primeiro fine-tune
+  (loss `rlcd`, 3 épocas, 69 updates) ficou sub-treinado. Medido nesta CPU, o
+  encoder congelado responde por **~94% do custo de um passo** (0.85 s/item vs
+  0.055 s/item do head); como a saída dele é constante por item, ela passou a ser
+  memoizada (troca só o `forward` da instância — nenhum parâmetro criado ou
+  renomeado, checkpoint idêntico). Cada época extra fica **~16× mais barata**,
+  viabilizando 8 épocas. A loss agora é configurável (default `soft-ce`; o
+  `rlcd` original é um objetivo de ranking ruidoso para classificação).
 
-Suítes: **186 core OK** + **164 brain OK**.
+Suítes: **186 core OK** + **167 brain OK**.
 
 ---
 

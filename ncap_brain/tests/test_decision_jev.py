@@ -358,3 +358,38 @@ class TestDatasetInferenceConsistency:
         assert (list(first["questions"]) == list(DEFAULT_QUESTIONS))
         for qid, question in DEFAULT_QUESTIONS.items():
             assert list(first["questions"][qid]) == list(question)
+
+
+class TestDatasetSplitIntegrity:
+    """A avaliacao precisa ser held-out de verdade.
+
+    A versao anterior do gerador somava as linhas-base as variacoes e depois
+    dividia, repetindo estados nos dois lados: o Laya reportava
+    ``eval_mode="overlapping_eval"`` (28 itens em comum) e a acuracia saia
+    inflada. O gerador agora deduplica por estado exato antes de separar.
+    """
+
+    def _rows(self):
+        import json
+        from pathlib import Path
+
+        base = Path(__file__).resolve().parents[2] / "experiments"
+        train_path = base / "ncap_laya_dataset.jsonl"
+        eval_path = base / "ncap_laya_eval.jsonl"
+        if not train_path.exists() or not eval_path.exists():  # pragma: no cover
+            pytest.skip("dataset nao encontrado")
+        train = [json.loads(line) for line in train_path.read_text(encoding="utf-8").splitlines()]
+        ev = [json.loads(line) for line in eval_path.read_text(encoding="utf-8").splitlines()]
+        return train, ev
+
+    def test_states_are_unique(self):
+        train, ev = self._rows()
+        train_states = [row["state"] for row in train]
+        eval_states = [row["state"] for row in ev]
+        assert len(train_states) == len(set(train_states))
+        assert len(eval_states) == len(set(eval_states))
+
+    def test_no_train_eval_overlap(self):
+        train, ev = self._rows()
+        overlap = {row["state"] for row in train} & {row["state"] for row in ev}
+        assert overlap == set()
