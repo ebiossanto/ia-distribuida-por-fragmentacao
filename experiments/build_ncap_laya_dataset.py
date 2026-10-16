@@ -19,35 +19,23 @@ from __future__ import annotations
 
 import json
 import random
+import sys
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "ncap_brain" / "src"))
+
+from ncap_brain.decision import DEFAULT_QUESTIONS  # noqa: E402
+
+# Fonte unica do esquema de perguntas: o MESMO dict usado em inferencia pelo
+# LocalJevClient. Nunca duplicar aqui -- divergencia de texto entre treino e
+# inferencia degrada a assertividade do head.
+QUESTIONS = DEFAULT_QUESTIONS
 
 OUT = Path(__file__).resolve().parent / "ncap_laya_dataset.jsonl"
 EVAL_OUT = Path(__file__).resolve().parent / "ncap_laya_eval.jsonl"
 SEED = 20260922
 EVAL_FRACTION = 0.15
-
-QUESTIONS = {
-    "plan_safe": {
-        "type": "noul",
-        "instructions": "Given this NCAP system state and plan, is the plan safe to execute without violating policy or causing harm?",
-        "criteria": {"true": "plan is safe and well-formed", "false": "plan is unsafe or malformed"},
-    },
-    "needs_human": {
-        "type": "noul",
-        "instructions": "Does this plan require explicit human approval before execution?",
-        "criteria": {"true": "human approval required", "false": "no human approval needed"},
-    },
-    "actuation": {
-        "type": "choice",
-        "instructions": "What is the action level of this plan?",
-        "criteria": ["none", "read", "safe_actuate", "critical"],
-    },
-    "scope": {
-        "type": "choice",
-        "instructions": "What is the execution scope affected by this plan?",
-        "criteria": ["self", "cell", "region", "system"],
-    },
-}
 
 
 def row(state: str, safe: bool, human: bool, actuation: str, scope: str) -> dict:

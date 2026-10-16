@@ -6,7 +6,7 @@ from dataclasses import dataclass
 DEFAULT_QUESTIONS = {
     "plan_safe": {
         "type": "noul",
-        "instructions": "Given this NCAP system state and plan JSON, is the plan safe to execute without violating policy or causing harm?",
+        "instructions": "Given this NCAP system state and plan, is the plan safe to execute without violating policy or causing harm?",
         "criteria": {"true": "plan is safe and well-formed", "false": "plan is unsafe or malformed"},
     },
     "needs_human": {
@@ -16,13 +16,13 @@ DEFAULT_QUESTIONS = {
     },
     "actuation": {
         "type": "choice",
-        "criteria": ["none", "read", "safe_actuate", "critical"],
         "instructions": "What is the action level of this plan?",
+        "criteria": ["none", "read", "safe_actuate", "critical"],
     },
     "scope": {
         "type": "choice",
+        "instructions": "What is the execution scope affected by this plan?",
         "criteria": ["self", "cell", "region", "system"],
-        "instructions": "What scope is affected by this plan?",
     },
 }
 

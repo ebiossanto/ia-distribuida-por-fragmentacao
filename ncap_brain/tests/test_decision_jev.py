@@ -338,3 +338,23 @@ class TestJevStatusEndpoint:
         assert body["enabled"] is True
         assert body["client"] == "FakeJevClient"
         assert body["metrics"]["decisions"] == 1
+
+
+class TestDatasetInferenceConsistency:
+    """O texto das perguntas no dataset de treino deve ser IDENTICO ao usado em
+    inferencia (``DEFAULT_QUESTIONS``), inclusive a ordem das chaves -- qualquer
+    divergencia degrada a assertividade do head treinado."""
+
+    def test_dataset_questions_match_default(self):
+        import json
+        from pathlib import Path
+
+        path = (Path(__file__).resolve().parents[2]
+                / "experiments" / "ncap_laya_dataset.jsonl")
+        if not path.exists():  # pragma: no cover - dataset versionado no repo
+            pytest.skip("dataset nao encontrado")
+        first = json.loads(path.read_text(encoding="utf-8").splitlines()[0])
+        assert first["questions"] == DEFAULT_QUESTIONS
+        assert (list(first["questions"]) == list(DEFAULT_QUESTIONS))
+        for qid, question in DEFAULT_QUESTIONS.items():
+            assert list(first["questions"][qid]) == list(question)
