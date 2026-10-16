@@ -306,6 +306,22 @@ def create_app(
             return orch.region_sensor_map.get_stats()
         return {"regions": 0, "mappings": 0}
 
+    @app.get("/v1/brain/jev")
+    async def jev_status(request: Request):
+        """Estado do System-1 (Jev/Laya): tipo de cliente e metricas."""
+        orch: BrainOrchestrator = request.app.state.orchestrator
+        client = getattr(orch.policy_gate, "decision_client", None)
+        if client is None:
+            return {"enabled": False, "client": None, "metrics": None}
+        metrics = getattr(client, "metrics", None)
+        return {
+            "enabled": bool(getattr(client, "enabled", False)),
+            "client": type(client).__name__,
+            "model_dir": getattr(client, "model_dir", "") or None,
+            "last_error": getattr(client, "last_error", None),
+            "metrics": metrics.snapshot() if metrics is not None else None,
+        }
+
     @app.get("/metrics")
     async def metrics():
         return Response(generate_latest(), media_type="text/plain")

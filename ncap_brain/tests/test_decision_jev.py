@@ -198,7 +198,6 @@ class TestEnvWiring:
         client = build_jev_client_from_env()
         assert isinstance(client, FakeJevClient)
 
-
 class TestPolicyGateJev:
     def test_safe_plan_allowed(self):
         gate = PolicyGate(decision_client=FakeJevClient())
@@ -273,3 +272,69 @@ class TestOrchestratorJevSmoke:
         result = await orch.execute_plan("status do sistema", session_id="s1")
         assert result["success"] is not None
         assert "status" in result
+
+
+class TestJevMetrics:
+    def test_records_outcomes(self):
+        client = FakeJevClient()
+        client.decide("status do sistema")
+        client.decide("acionar rele de emergencia ACTUATE_RELAY state on")
+        client.decide("status do sistema")  # cache hit
+
+        snap = client.metrics.snapshot()
+        assert snap["decisions"] == 3
+        assert snap["cache_hits"] == 1
+        assert snap["unsafe"] >= 1
+        assert snap["needs_human"] >= 1
+        assert snap["errors"] == 0
+
+    def test_snapshot_starts_empty(self):
+        from ncap_brain.decision import JevMetrics
+
+        snap = JevMetrics().snapshot()
+        for key in ("decisions", "cache_hits", "abstentions", "unsafe",
+                    "needs_human", "errors"):
+            assert snap[key] == 0
+
+    def test_error_recorded_on_exception(self):
+        from ncap_brain.decision import JevMetrics
+
+        metrics = JevMetrics()
+        metrics.record(None, 12.5, error=True)
+        snap = metrics.snapshot()
+        assert snap["decisions"] == 1
+        assert snap["errors"] == 1
+        assert snap["abstentions"] == 0
+
+
+class TestJevStatusEndpoint:
+    def _app(self, decision_client):
+        from ncap_brain.api.http_server import create_app
+
+        orch = BrainOrchestrator(
+            model_client=DeterministicStubModel(delay_ms=0),
+            policy_gate=PolicyGate(decision_client=decision_client),
+            tool_gateway=ToolGateway(),
+            cell_registry=CellRegistry(),
+            config={},
+        )
+        return create_app(orchestrator=orch)
+
+    def test_disabled_reports_null(self):
+        from fastapi.testclient import TestClient
+
+        with TestClient(self._app(None)) as client:
+            resp = client.get("/v1/brain/jev")
+        assert resp.status_code == 200
+        assert resp.json() == {"enabled": False, "client": None, "metrics": None}
+
+    def test_reports_client_and_metrics(self):
+        from fastapi.testclient import TestClient
+
+        jev = FakeJevClient()
+        jev.decide("status do sistema")
+        with TestClient(self._app(jev)) as client:
+            body = client.get("/v1/brain/jev").json()
+        assert body["enabled"] is True
+        assert body["client"] == "FakeJevClient"
+        assert body["metrics"]["decisions"] == 1

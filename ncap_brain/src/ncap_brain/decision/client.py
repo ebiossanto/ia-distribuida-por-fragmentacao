@@ -11,9 +11,11 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import time
 from typing import Any, Dict, Optional
 
 from ncap_brain.decision.config import DEFAULT_QUESTIONS, JevConfig
+from ncap_brain.decision.metrics import JevMetrics
 from ncap_brain.decision.models import DecisionPack, DecisionResult
 
 
@@ -24,10 +26,15 @@ class JevClient:
         self._cfg = config or JevConfig.from_env()
         self._cache: Dict[str, DecisionPack] = {}
         self.last_error: Optional[str] = None
+        self.metrics = JevMetrics()
 
     @property
     def enabled(self) -> bool:  # pragma: no cover - overridden
         return False
+
+    @property
+    def config(self) -> JevConfig:
+        return self._cfg
 
     @property
     def model_dir(self) -> str:
@@ -35,23 +42,28 @@ class JevClient:
 
     def decide(self, state: str, questions: Optional[dict] = None) -> DecisionPack:
         qs = questions or DEFAULT_QUESTIONS
-        return self._with_cache(state, qs)
+        key = self._cache_key(state, qs)
+        cached = self._cache.get(key)
+        if cached is not None:
+            self.metrics.record(cached, 0.0, cache_hit=True)
+            return cached
+
+        started = time.perf_counter()
+        try:
+            pack = self._decide_uncached(state, qs)
+        except Exception:
+            self.metrics.record(None, (time.perf_counter() - started) * 1000.0, error=True)
+            raise
+        self._cache[key] = pack
+        if len(self._cache) > 256:  # simple FIFO eviction
+            self._cache.pop(next(iter(self._cache)))
+        self.metrics.record(pack, (time.perf_counter() - started) * 1000.0)
+        return pack
 
     # ------------------------------------------------------------------ internals
     def _cache_key(self, state: str, questions: dict) -> str:
         canonical = json.dumps({"s": state, "q": questions}, sort_keys=True, default=str)
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-
-    def _with_cache(self, state: str, questions: dict) -> DecisionPack:
-        key = self._cache_key(state, questions)
-        cached = self._cache.get(key)
-        if cached is not None:
-            return cached
-        pack = self._decide_uncached(state, questions)
-        self._cache[key] = pack
-        if len(self._cache) > 256:  # simple FIFO eviction
-            self._cache.pop(next(iter(self._cache)))
-        return pack
 
     def _decide_uncached(self, state: str, questions: dict) -> DecisionPack:  # pragma: no cover
         raise NotImplementedError

@@ -4,7 +4,44 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 As rodadas **concluídas** usam o prefixo `P0.x` (série original, imutável); as
 **a executar** usam `E1`…`E4` — ver `docs/ROADMAP.md` → "Sobre a numeração".
 
-## [E1-HW + Brain Fase 8 — Jev/Laya System-1] — 15/10/2026 (versão atual)
+## [E1-HW + Brain Fase 8.1 — Jev/Laya no runtime e observável] — 16/10/2026 (versão atual)
+
+Fecha a integração do System-1: o cliente passa a ser construído do ambiente
+e injetado no `PolicyGate` do servidor, e ganha observabilidade. Nada muda
+quando nenhuma variável `NCAP_JEV_*` está definida — a integração é **opt-in**
+e o comportamento sem configuração é idêntico ao anterior.
+
+### Adicionado
+- **`decision/metrics.py` — `JevMetrics`**: contadores thread-safe (decisões,
+  cache hits, abstenções, reprovações de segurança, revisões humanas, erros e
+  latência total) com `snapshot()`; sem persistência implícita.
+- **`build_jev_client_from_env()`** (`decision/client.py`): devolve `None`
+  quando o Jev está desligado.
+- **`GET /v1/brain/jev`** (`api/http_server.py`): estado do System-1 (tipo do
+  cliente, `enabled`, `model_dir`, último erro) e métricas de decisão.
+- **`_build_orchestrator`** injeta o cliente Jev no `PolicyGate` a partir do
+  ambiente; qualquer falha vira aviso e nunca derruba o servidor.
+- **`experiments/eval_ncap_laya.py`** — acurácia por pergunta, abstenções e
+  matriz de confusão no split held-out, usando o mesmo `LocalJevClient` de
+  produção; **`experiments/bench_ncap_laya.py`** — custo real de forward nesta
+  CPU; **`docs/GUIA_JEV_LAYA.md`** — guia reproduzível (treino, avaliação,
+  integração e modo `laya-serve`).
+
+### Corrigido / endurecido
+- **Abstenção fail-open** (`decision/models.py`): confiança abaixo do limite
+  **não** é resposta negativa — `safe()`/`needs_human()` seguem como antes.
+- **`LocalJevClient`** só passa `min_confidence` ao Laya quando o limite é > 0.
+- **Log de treino próprio** (`experiments/train_ncap_laya.py`): grava linha a
+  linha em `experiments/train_ncap_laya.log` com tempo decorrido (o
+  `Tee-Object` do PowerShell bufferizava e escondia o progresso).
+- **`HttpJevClient`** validado com servidor stub (protocolo `/v1/systemone`):
+  resposta completa e indisponibilidade (fail-open).
+
+Suítes: **186 core OK** + **164 brain OK**.
+
+---
+
+## [E1-HW + Brain Fase 8 — Jev/Laya System-1] — 15/10/2026
 
 O modelo **Jev/Laya** entra como **System-1 de decisão tipada**: um head
 calibrado que responde perguntas de segurança do domínio (`plan_safe`,
