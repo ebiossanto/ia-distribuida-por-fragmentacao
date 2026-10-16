@@ -130,6 +130,27 @@ def install_encoder_cache(model, check: bool = True) -> dict:
     return stats
 
 
+def keep_system_awake() -> None:
+    """Impede a suspensao automatica do Windows enquanto o treino roda.
+
+    Duas execucoes foram mortas no meio do treino porque a maquina hibernou
+    (o log simplesmente para e nenhum processo Python resta). O flag
+    ``ES_CONTINUOUS | ES_SYSTEM_REQUIRED`` mantem o sistema acordado enquanto
+    esta thread viver. Nao impede fechar a tampa; so o timeout de ociosidade.
+    """
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+
+        ES_CONTINUOUS = 0x80000000
+        ES_SYSTEM_REQUIRED = 0x00000001
+        ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)
+        print("keep-awake: suspensao por ociosidade desativada durante o treino", flush=True)
+    except Exception as exc:  # pragma: no cover - depende do Windows
+        print("keep-awake: indisponivel (%s)" % exc, flush=True)
+
+
 def main() -> int:
     os.environ.setdefault("USE_TF", "0")
     os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
@@ -137,6 +158,7 @@ def main() -> int:
     if os.environ.get("NCAP_LAYA_LOG", "1") != "0" and not isinstance(sys.stdout, _TeeLogger):
         sys.stdout = _TeeLogger(sys.__stdout__, LOG)
     print("log    :", LOG, flush=True)
+    keep_system_awake()
 
     import torch
     import laya.train as laya_train
