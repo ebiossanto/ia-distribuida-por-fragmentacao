@@ -4,7 +4,56 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 As rodadas **concluídas** usam o prefixo `P0.x` (série original, imutável); as
 **a executar** usam `E1`…`E4` — ver `docs/ROADMAP.md` → "Sobre a numeração".
 
-## [E1-HW + Brain Fase 7] — 15/10/2026 (versão atual)
+## [E1-HW + Brain Fase 8 — Jev/Laya System-1] — 15/10/2026 (versão atual)
+
+O modelo **Jev/Laya** entra como **System-1 de decisão tipada**: um head
+calibrado que responde perguntas de segurança do domínio (`plan_safe`,
+`needs_human`, `actuation`, `scope`) em milissegundos, usado como **auxiliar**
+do `PolicyGate` (que continua autoritativo) — nunca no lugar do LLM
+planejador nem do orquestrador. Tudo é **opt-in**: sem `NCAP_JEV_MODEL_DIR`
+nem `NCAP_JEV_URL`, o comportamento é exatamente o anterior. Também inclui o
+pipeline de **fine-tuning** do head para o domínio NCAP, viável em CPU.
+
+### Adicionado
+- **`decision/`** — camada de decisão tipada:
+  - `config.py`: `JevConfig` (env: `NCAP_JEV_MODEL_DIR`, `NCAP_JEV_URL`,
+    `NCAP_JEV_API_KEY`, `NCAP_JEV_THRESHOLD`, `NCAP_JEV_DEVICE`) e o
+    esquema `DEFAULT_QUESTIONS`.
+  - `serialization.py`: `render_plan_state`/`render_task` — **fonte única**
+    do texto de estado, idêntica entre treino e inferência.
+  - `client.py`: `LocalJevClient` (checkpoint local via `laya.decide`
+    `return_details=True`), `HttpJevClient` (protocolo Jev `/v1/systemone`
+    do `laya-serve`), `FakeJevClient` (determinístico, sem ML) e
+    `build_jev_client` (local → HTTP → fake) com cache por assinatura.
+  - `models.py`: `DecisionPack`/`DecisionResult` (`safe()`, `needs_human()`,
+    `actuation()`, `scope()`, `min_confidence()`).
+- **`PolicyGate(decision_client=...)`**: quando um cliente Jev está presente,
+  `_check_approvals` consulta o head; `plan_safe=false` reprova o plano e
+  `needs_human=true` adiciona `jev-needs-human-review` às aprovações
+  exigidas. Sem cliente (ou sem resultado) nada muda (fail-open explícito).
+- **`experiments/build_ncap_laya_dataset.py`** — gera o dataset do domínio
+  (236 exemplos: leituras, LED, relé, capacidades inválidas, injeção,
+  governança, sincronização, memória, limites), dividido em treino (201) e
+  avaliação held-out (35). Saída versionada em `experiments/`.
+- **`experiments/train_ncap_laya.py`** — fine-tuning do head **com encoder
+  congelado** (feature extractor) sobre o checkpoint base do Laya, em CPU,
+  com avaliação before/after no split held-out; artefato carregável por
+  `laya.load` e consumido pelo `LocalJevClient`.
+- **`tests/test_decision_jev.py`** (19): serialização canônica, fake
+  determinístico, parsing de env/factory, integração no `PolicyGate`
+  (reprova plano inseguro, adiciona revisão humana) e no orquestrador.
+- **`.gitignore`**: `models/` (pesos treinados localmente são reproduzíveis
+  pelo pipeline e não entram no git).
+
+### Notas
+- Revisão humana: o `FakeJevClient` espelha as regras que o head treinado deve
+  aprender, o que dá testes de integração significativos sem depender de ML.
+
+Suítes: **186 core OK** + **153 brain OK** (era 134).
+
+---
+
+## [E1-HW + Brain Fase 7] — 15/10/2026
 
 Autenticação por **chave de API** protege todos os endpoints da API do Cérebro
 Central. Sem chave configurada (`NCAP_API_KEY` ausente) o servidor avisa no log

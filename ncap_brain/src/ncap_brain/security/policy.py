@@ -63,12 +63,14 @@ class PolicyGate:
         membership_policy=None,
         strict: bool = True,
         brain_member_id: str = "brain-001",
+        decision_client=None,
     ):
         self.governance_engine = governance_engine
         self.membership_policy = membership_policy
         self.strict = strict
         # Identidade do cérebro no ledger de membros do GovernanceEngine.
         self.brain_member_id = brain_member_id
+        self.decision_client = decision_client
         # Ação de governança pendente por assinatura de plano (reuso entre
         # avaliações; sem isso o quorum jamais alcançaria o re-run).
         self._governance_actions: Dict[str, Any] = {}
@@ -205,6 +207,22 @@ class PolicyGate:
             # Check if risk level requires approval
             if plan.risk in {RiskLevel.HIGH, RiskLevel.CRITICAL}:
                 required_approvals.append(f"plan-risk-{plan.risk.value}")
+
+        if self.decision_client is not None:
+            # System-1 decision head: checagem de seguranca calibrada (auxiliar).
+            from ncap_brain.decision.config import DEFAULT_QUESTIONS
+            from ncap_brain.decision.serialization import render_plan_state
+
+            state = render_plan_state(plan)
+            try:
+                pack = self.decision_client.decide(state, DEFAULT_QUESTIONS)
+            except Exception:
+                pack = None
+            if pack is not None:
+                if not pack.safe():
+                    return PolicyDecision(False, "JEV safety head reprovou o plano")
+                if pack.needs_human():
+                    required_approvals.append("jev-needs-human-review")
 
         return PolicyDecision(
             True,

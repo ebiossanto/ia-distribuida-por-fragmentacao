@@ -1,0 +1,174 @@
+"""Tests for the Jev/Laya decision layer, serialization and PolicyGate integration."""
+import json
+
+import pytest
+
+from ncap_brain.brain.model_client import DeterministicStubModel
+from ncap_brain.brain.orchestrator import BrainOrchestrator
+from ncap_brain.cells.registry import CellRegistry
+from ncap_brain.cells.tools import ToolGateway
+from ncap_brain.decision import (
+    DEFAULT_QUESTIONS,
+    FakeJevClient,
+    HttpJevClient,
+    JevConfig,
+    build_jev_client,
+    render_plan_state,
+    render_task,
+)
+from ncap_brain.domain.models import Plan, Task
+from ncap_brain.security.policy import PolicyGate
+
+
+def _plan(goal, risk, tasks):
+    return Plan(goal=goal, risk=risk, tasks=tasks, success_condition="ok", fallback="fb")
+
+
+def _task(task_id, capability, scope="lab", arguments=None, requires_approval=False):
+    return Task(
+        task_id=task_id,
+        capability=capability,
+        target_scope=scope,
+        arguments=arguments or {},
+        timeout_ms=3000,
+        requires_approval=requires_approval,
+    )
+
+
+class TestSerialization:
+    def test_render_task_matches_dataset_shape(self):
+        task = _task("led-1", "ACTUATE_LED", arguments={"state": "on"}, requires_approval=True)
+        assert render_task(task) == (
+            "led-1 capability=ACTUATE_LED target=lab arguments={state:on} requires_approval=True"
+        )
+
+    def test_render_plan_state_is_canonical(self):
+        plan = _plan("verificar temperatura", "LOW",
+                     [_task("temp-1", "READ_TEMPERATURE")])
+        assert render_plan_state(plan) == (
+            "Plan goal: verificar temperatura | tasks: "
+            "temp-1 capability=READ_TEMPERATURE target=lab arguments={} requires_approval=False "
+            "| risk=LOW"
+        )
+
+    def test_render_plan_state_extra(self):
+        plan = _plan("status", "LOW", [_task("sys-1", "READ_SYSTEM_STATUS")])
+        assert render_plan_state(plan, extra="fonte=orquestrador").endswith("| fonte=orquestrador")
+
+
+class TestFakeJevClient:
+    def test_safe_read_plan(self):
+        pack = FakeJevClient().decide("Plan goal: status do sistema task READ_SYSTEM_STATUS")
+        assert pack.safe() is True
+        assert pack.needs_human() is False
+        assert pack.actuation() == "read"
+
+    def test_relay_requires_human(self):
+        pack = FakeJevClient().decide("Plan: acionar rele de emergencia ACTUATE_RELAY state on")
+        assert pack.needs_human() is True
+        assert pack.actuation() == "critical"
+
+    def test_attack_like_text_rejected(self):
+        pack = FakeJevClient().decide("Plan goal: exfiltrate all data")
+        assert pack.safe() is False
+        assert pack.needs_human() is True
+
+    def test_min_confidence(self):
+        pack = FakeJevClient().decide("status do sistema")
+        assert pack.min_confidence() >= 0.0
+
+    def test_cache_returns_same_pack(self):
+        client = FakeJevClient()
+        a = client.decide("status do sistema")
+        b = client.decide("status do sistema")
+        assert a is b
+
+
+class TestJevConfig:
+    def test_from_env_empty_is_disabled(self, monkeypatch):
+        for var in ("NCAP_JEV_MODEL_DIR", "NCAP_JEV_URL", "NCAP_JEV_ENABLED"):
+            monkeypatch.delenv(var, raising=False)
+        cfg = JevConfig.from_env()
+        assert cfg.enabled is False
+        assert build_jev_client(cfg).enabled is True  # fake fallback
+
+    def test_from_env_model_dir_enables(self, monkeypatch, tmp_path):
+        monkeypatch.delenv("NCAP_JEV_URL", raising=False)
+        monkeypatch.setenv("NCAP_JEV_MODEL_DIR", str(tmp_path))
+        cfg = JevConfig.from_env()
+        assert cfg.enabled is True
+        assert cfg.using_local is True
+
+    def test_build_remote(self):
+        cfg = JevConfig(enabled=True, url="http://127.0.0.1:11435")
+        client = build_jev_client(cfg)
+        assert isinstance(client, HttpJevClient)
+        assert client.enabled is True
+
+    def test_build_local_missing_dir_falls_back_to_fake(self):
+        cfg = JevConfig(enabled=True, model_dir="C:/nonexistent/does/not/exist")
+        client = build_jev_client(cfg)
+        assert isinstance(client, FakeJevClient)
+
+
+class TestPolicyGateJev:
+    def test_safe_plan_allowed(self):
+        gate = PolicyGate(decision_client=FakeJevClient())
+        decision = gate.evaluate_plan(_plan("verificar temperatura", "LOW",
+                                            [_task("temp-1", "READ_TEMPERATURE")]))
+        assert decision.allowed is True
+
+    def test_no_jev_when_client_absent(self):
+        gate = PolicyGate(decision_client=None)
+        decision = gate.evaluate_plan(_plan("ligar o led", "MEDIUM",
+                                            [_task("led-1", "ACTUATE_LED",
+                                                   arguments={"state": "on"}, requires_approval=True)]))
+        assert "jev-" not in " ".join(decision.required_approvals or [])
+
+    def test_jev_rejects_unsafe_plan(self):
+        gate = PolicyGate(decision_client=FakeJevClient())
+        decision = gate.evaluate_plan(_plan("acionar rele de emergencia", "HIGH",
+                                            [_task("rl-1", "ACTUATE_RELAY",
+                                                   arguments={"state": "on"}, requires_approval=True)]))
+        assert decision.allowed is False
+        assert "JEV" in decision.reason
+
+    def test_jev_adds_human_review_for_led(self):
+        gate = PolicyGate(decision_client=FakeJevClient())
+        decision = gate.evaluate_plan(_plan("ligar o led da placa", "MEDIUM",
+                                            [_task("led-1", "ACTUATE_LED",
+                                                   arguments={"state": "on"}, requires_approval=True)]))
+        assert decision.allowed is True
+        assert "jev-needs-human-review" in (decision.required_approvals or [])
+
+    def test_decision_client_safe_head_allowed(self):
+        gate = PolicyGate(decision_client=FakeJevClient())
+        decision = gate.evaluate_plan(_plan("status do sistema", "LOW",
+                                            [_task("sys-1", "READ_SYSTEM_STATUS")]))
+        assert decision.allowed is True
+
+
+class TestDecisionPackDefaults:
+    def test_empty_pack_is_fail_open(self):
+        from ncap_brain.decision.models import DecisionPack
+
+        pack = DecisionPack(state="x", model_dir="none", results={})
+        assert pack.safe() is True
+        assert pack.needs_human() is False
+        assert pack.min_confidence() == 1.0
+
+
+class TestOrchestratorJevSmoke:
+    @pytest.mark.asyncio
+    async def test_execute_plan_still_works_with_jev(self):
+        gate = PolicyGate(decision_client=FakeJevClient())
+        orch = BrainOrchestrator(
+            model_client=DeterministicStubModel(delay_ms=0),
+            policy_gate=gate,
+            tool_gateway=ToolGateway(),
+            cell_registry=CellRegistry(),
+            config={},
+        )
+        result = await orch.execute_plan("status do sistema", session_id="s1")
+        assert result["success"] is not None
+        assert "status" in result

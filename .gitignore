@@ -32,3 +32,6 @@ htmlcov/
 # Artefatos de execução locais (as evidências versionadas ficam em historico/demonstracoes)
 out/
 *.log
+
+# Pesos de modelos treinados localmente (reproduzíveis via experiments/)
+models/
