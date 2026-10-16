@@ -4,7 +4,37 @@ Formato inspirado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 As rodadas **concluídas** usam o prefixo `P0.x` (série original, imutável); as
 **a executar** usam `E1`…`E4` — ver `docs/ROADMAP.md` → "Sobre a numeração".
 
-## [E1-HW + Brain Fase 6] — 15/10/2026 (versão atual)
+## [E1-HW + Brain Fase 7] — 15/10/2026 (versão atual)
+
+Autenticação por **chave de API** protege todos os endpoints da API do Cérebro
+Central. Sem chave configurada (`NCAP_API_KEY` ausente) o servidor avisa no log
+e roda em modo dev aberto; com chaves definidas (uma ou mais, separadas por
+vírgula), todos os endpoints exigem `Authorization: Bearer <chave>` ou
+`X-API-Key: <chave>` (401 caso contrário). Implementa janela de rotacao:
+duas chaves simultâneas permitem emitir a nova, reiniciar e apagar a antiga.
+
+### Adicionado
+- **`security/api_auth.py`** — `ApiKeyAuth`: extração de chave via
+  `Authorization: Bearer ...` ou `X-API-Key: ...`; comparação em tempo
+  constante (`secrets.compare_digest`); chave por defeito ao ambiente
+  `NCAP_API_KEY`; chave gerada por `generate_api_key()`. API `enabled`,
+  `key_count`.
+- **Middleware** no servidor (`http_server.py`): quando chaves configuradas,
+  todo endpoint exige autenticação; sem chaves aviso explicito no log. O
+  endpoint `GET /v1/brain/approvals` é protegido pelo mesmo mecanismo.
+- **Novos testes `test_api_auth.py`** (20): extração de chave, modo dev
+  aberto (`api_keys=[]`), chaves via env, janela de rotacao, fluxo de
+  aprovação protegido (sem chave -> 401; com chave -> execução normal).
+
+### Corrigido
+- Aprovação humana agora falha com `401` quando nenhuma chave é fornecida,
+  impedindo que um atacante externo force decisões críticas.
+
+Suítes: **186 core OK** + **134 brain OK**.
+
+---
+
+## [E1-HW + Brain Fase 6] — 15/10/2026
 
 Aprovação humana **persistente** entra em operação: ações críticas do
 cérebro (`ACTUATE_*`) param até um ser humano decidir, e a decisão vale

@@ -1,13 +1,19 @@
 """HTTP API Server for ncap_brain.
 
 Endpoints:
-- POST /v1/brain/chat   -> planeja e executa uma meta via orquestrador
-- GET  /v1/brain/health -> saude do modelo, hardware e celulas
-- GET  /v1/brain/stats  -> estatisticas de execucao
-- GET  /v1/brain/cells  -> celulas registradas
-- GET  /v1/brain/regions-> mapeamentos regiao-sensor
-- GET  /metrics         -> Prometheus
-- POST /v1/brain/approve/{plan_id}/{task_id} -> aprovacao humana
+- POST /v1/brain/chat    -> planeja e executa uma meta via orquestrador
+- GET  /v1/brain/health  -> saude do modelo, hardware e celulas
+- GET  /v1/brain/stats   -> estatisticas de execucao
+- GET  /v1/brain/cells   -> celulas registradas
+- GET  /v1/brain/regions -> mapeamentos regiao-sensor
+- POST /v1/brain/approve -> decisao humana sobre acao critica pendente
+- GET  /v1/brain/approvals -> aprovacoes pendentes + estatisticas
+- GET  /metrics          -> Prometheus
+
+Autenticacao: com NCAP_API_KEY definida (chaves separadas por virgula),
+todos os endpoints exigem `Authorization: Bearer <chave>` ou
+`X-API-Key: <chave>`; sem chave configurada, o servidor roda em modo dev
+com aviso explicito.
 """
 
 from __future__ import annotations
@@ -25,6 +31,7 @@ from prometheus_client import Counter, Histogram, Gauge, generate_latest
 
 from ncap_brain.brain.orchestrator import BrainOrchestrator
 from ncap_brain.domain.models import BrainConfig
+from ncap_brain.security.api_auth import ApiKeyAuth, load_api_keys_from_env
 
 # Prometheus metrics
 REQUEST_COUNT = Counter("ncap_brain_requests_total", "Total requests", ["method", "endpoint", "status"])
@@ -182,10 +189,13 @@ async def _build_orchestrator(config: BrainConfig) -> BrainOrchestrator:
 def create_app(
     config: Optional[BrainConfig] = None,
     orchestrator: Optional[BrainOrchestrator] = None,
+    api_keys: Optional[list] = None,
 ) -> FastAPI:
     """Factory function to create the FastAPI app.
 
     ``orchestrator`` pode ser injetado para testes (evita hardware/LLM real).
+    ``api_keys`` habilita autenticacao por chave (``None`` le ``NCAP_API_KEY``
+    do ambiente, separadas por virgula; lista vazia explicita = dev aberto).
     """
 
     @asynccontextmanager
@@ -204,6 +214,27 @@ def create_app(
         version="0.1.0",
         lifespan=lifespan,
     )
+
+    # Autenticacao por chave de API: quando configurada, TODOS os endpoints
+    # exigem Authorization: Bearer <chave> ou X-API-Key: <chave>.
+    auth = ApiKeyAuth(api_keys if api_keys is not None else load_api_keys_from_env())
+    app.state.api_auth = auth
+    if auth.enabled:
+        @app.middleware("http")
+        async def require_api_key(request: Request, call_next):
+            key = ApiKeyAuth.extract_key(request.headers)
+            if not auth.is_valid(key):
+                return JSONResponse(
+                    status_code=401,
+                    content={"detail": "Missing or invalid API key"},
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+            return await call_next(request)
+    else:
+        print(
+            "AVISO: API sem NCAP_API_KEY — autenticacao DESATIVADA "
+            "(somente para desenvolvimento local)."
+        )
 
     app.add_middleware(
         CORSMiddleware,
