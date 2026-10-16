@@ -62,9 +62,23 @@ from .hardware import (
     SensorRegionMapping,
     create_default_region_sensor_map,
 )
-from .api.http_server import create_app
 
 __version__ = "0.1.0"
+
+
+def __getattr__(name: str):
+    """Lazy import da fabrica da API.
+
+    Importar o pacote nao deve construir um app FastAPI nem imprimir avisos de
+    inicializacao; ``create_app`` e resolvido apenas quando solicitado. Isso
+    mantem `from ncap_brain import create_app` funcionando sem efeitos colaterais
+    ao importar `ncap_brain.decision`/`ncap_brain.hardware`, por exemplo.
+    """
+    if name == "create_app":
+        from .api.http_server import create_app as _create_app
+
+        return _create_app
+    raise AttributeError("module %r has no attribute %r" % (__name__, name))
 
 __all__ = [
     # Errors
