@@ -157,6 +157,19 @@ class TestDecisionPackDefaults:
         assert pack.needs_human() is False
         assert pack.min_confidence() == 1.0
 
+    def test_abstention_is_not_a_negative_answer(self):
+        from ncap_brain.decision.models import DecisionPack, DecisionResult
+
+        pack = DecisionPack(state="x", model_dir="m", results={
+            "plan_safe": DecisionResult("plan_safe", None, {}, 0.1),
+            "needs_human": DecisionResult("needs_human", None, {}, 0.1),
+        })
+        assert pack.safe() is True
+        assert pack.needs_human() is False
+        assert pack.actuation() == "none"
+        assert pack.scope() == "self"
+        assert pack.decided() is False
+
 
 class TestOrchestratorJevSmoke:
     @pytest.mark.asyncio

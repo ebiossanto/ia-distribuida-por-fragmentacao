@@ -36,6 +36,41 @@ ambiguous em tasks do domínio.
 
 Regra de dependência mantida: System-1 está abaixo do LLM planner.
 
+## 2.1 Status da implementacao (15/10/2026)
+
+- **L1 — CONCLUIDO.** Pacote `ncap_brain/decision/`:
+  `config.py` (`JevConfig` + `DEFAULT_QUESTIONS`), `models.py`
+  (`DecisionPack`/`DecisionResult`), `serialization.py`
+  (`render_plan_state`/`render_task` — fonte unica do texto de estado) e
+  `client.py` (`LocalJevClient`, `HttpJevClient` no protocolo
+  `/v1/systemone`, `FakeJevClient`, `build_jev_client`, cache por assinatura).
+  Testes: `tests/test_decision_jev.py`.
+- **L1.5 (novo) — fine-tuning do head para o dominio NCAP.** O Laya base nao
+  vem assertivo para o nosso dominio; o pipeline
+  `experiments/build_ncap_laya_dataset.py` (236 exemplos rotulados) +
+  `experiments/train_ncap_laya.py` treina o head com **encoder congelado**
+  (feature extractor) em CPU e grava `models/ncap_laya` (fora do git;
+  reproduzivel). `LocalJevClient` consome esse diretorio.
+- **L2 — CONCLUIDO (nucleo).** `PolicyGate(decision_client=...)` consulta o
+  head `plan_safe`/`needs_human` dentro de `_check_approvals`: plano inseguro
+  e reprovado; `needs_human=true` adiciona `jev-needs-human-review`.
+  Sem cliente/resultado, o gate nao muda (fail-open explicito).
+- **L3–L5 — pendentes** (selecao de celula ranqueada, cascata LLM<->Jev,
+  observabilidade/rollback).
+
+Variaveis de ambiente **reais** (substituem as do plano original):
+
+| Env | Efeito |
+|---|---|
+| `NCAP_JEV_MODEL_DIR` | checkpoint local (ativa `LocalJevClient`) |
+| `NCAP_JEV_URL` | servidor `laya-serve` (ativa `HttpJevClient`) |
+| `NCAP_JEV_API_KEY` | bearer do servidor Laya |
+| `NCAP_JEV_THRESHOLD` | confianca minima (default 0.75) |
+| `NCAP_JEV_DEVICE` | `cpu`/`cuda` do checkpoint local |
+
+Sem `NCAP_JEV_MODEL_DIR` nem `NCAP_JEV_URL`, o cliente e o `FakeJevClient`
+deterministico e o comportamento e o anterior a esta integracao.
+
 ## 3. Fases de integracao
 
 Fase L0 — Bench e adequacao (1 sessao)

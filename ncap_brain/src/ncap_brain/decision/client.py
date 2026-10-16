@@ -173,10 +173,10 @@ class LocalJevClient(JevClient):
             import laya
 
             agent = self._load_agent()
-            details = laya.decide(
-                agent, state, questions=questions,
-                return_details=True, min_confidence=self._cfg.threshold,
-            )
+            kwargs = {"return_details": True}
+            if self._cfg.threshold and self._cfg.threshold > 0:
+                kwargs["min_confidence"] = self._cfg.threshold
+            details = laya.decide(agent, state, questions=questions, **kwargs)
         except Exception as exc:  # pragma: no cover - runtime failure path
             self.last_error = "falha ao decidir com laya: %r" % (exc,)
             return DecisionPack(state=state, model_dir=self._model_dir, results={})
