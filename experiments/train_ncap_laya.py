@@ -56,8 +56,9 @@ def main() -> int:
     cfg.epochs = int(os.environ.get("NCAP_LAYA_EPOCHS", "3"))
     cfg.micro_batch = 8
     cfg.grad_accum = 4
-    cfg.max_len = int(os.environ.get("NCAP_LAYA_MAX_LEN", "256"))
+    cfg.max_len = int(os.environ.get("NCAP_LAYA_MAX_LEN", "128"))
     cfg.head_max_len = 192
+    cfg.log_every = 10  # progress line a cada ~10 micro-lotes (~100 s nesta CPU)
     cfg.freeze_encoder = os.environ.get("NCAP_LAYA_UNFREEZE", "0") != "1"
     cfg.eval_data = str(EVAL) if EVAL.exists() else None
     cfg.seed = 20260922
