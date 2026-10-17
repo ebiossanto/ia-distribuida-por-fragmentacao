@@ -36,6 +36,8 @@ import time
 from pathlib import Path
 from typing import Optional
 
+import torch
+
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_BASE = Path.home() / ".cache" / "huggingface" / "hub" / (
     "models--convaiinnovations--laya/snapshots/7b928d828b7b0e022f929d9bd2e44165aa270148")
@@ -87,8 +89,6 @@ class EncoderCache:
     """
 
     def __init__(self, path: Optional[Path], check: bool = True) -> None:
-        import torch
-
         self.path = path
         self.cache: dict = {}
         self.stats = {"hits": 0, "misses": 0, "stored": 0}
@@ -110,7 +110,6 @@ class EncoderCache:
             print("encoder-cache: sem cache em disco em %s" % path, flush=True)
 
     def install(self, model) -> None:
-        import torch
         from types import SimpleNamespace
 
         real_forward = model.encoder.forward
@@ -240,8 +239,12 @@ def main() -> int:
     cache_on = os.environ.get("NCAP_LAYA_CACHE_ENCODER", "1") != "0" and cfg.freeze_encoder
     cache_path = None
     if cache_on:
-        cache_path = Path(os.environ.get("NCAP_LAYA_CACHE_PATH", "")) or (
-            out_dir / "encoder_cache.pt")
+        cache_path_env = os.environ.get("NCAP_LAYA_CACHE_PATH", "")
+        default_cache = out_dir / "encoder_cache.pt"
+        cache_path = Path(cache_path_env) if cache_path_env else default_cache
+        if cache_path.exists() and cache_path.is_dir():
+            print("encoder-cache: %s e um diretorio; usando %s" % (cache_path, default_cache), flush=True)
+            cache_path = default_cache
     enc = EncoderCache(cache_path) if cache_on else None
 
     if not cache_on:

@@ -56,6 +56,17 @@ e o comportamento sem configuração é idêntico ao anterior.
   renomeado, checkpoint idêntico). Cada época extra fica **~16× mais barata**,
   viabilizando 8 épocas. A loss agora é configurável (default `soft-ce`; o
   `rlcd` original é um objetivo de ranking ruidoso para classificação).
+- **Resultado do fine-tune** (`models/ncap_laya`): treino head-only com loss
+  `soft-ce` sobre o dataset sem vazamento (354 estados únicos, 1084 itens de
+  treino / 212 de avaliação), encoder congelado e cache persistido em disco
+  (`experiments/precompute_encoder_cache.py`). Resultado no split held-out:
+  **65,1% de acurácia geral** (actuation 67,9%, needs_human 75,5%, plan_safe
+  58,5%, scope 58,5%) vs 53,6% do primeiro modelo — com o aval de que o número
+  anterior estava inflado pelo vazamento treino/avaliação. O validador E2E passa
+  4/4 com o checkpoint real (leitura/estado → allow, LED → allow com
+  `jev-needs-human-review`, relé crítico → DENY). O Jev segue como **auxiliar
+  fail-open** do `PolicyGate`: `plan_safe=false` reprova e `needs_human=true`
+  adiciona revisão humana; sem cliente ou sem resultado, nada muda.
 
 Suítes: **186 core OK** + **167 brain OK**.
 
